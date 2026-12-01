@@ -6,6 +6,10 @@
 
 Windows / Node v24.22.3：旧验证程序新增2项用例实跑失败（不认识full）；候选CLI/Web构建通过，安装验证、双宿主复制、任务CLI等22项定向测试均通过，最后的保护边界细化后4项安装验证再通过。14个Schema、16个示例、36个拒绝反例及跨字段检查通过。第一轮实际包检查期间安装参考仍在编辑，复制源/包字节不一致而真实失败；源码稳定后重新运行真实0.1.10 npm包消费者通过（173文件、27方法、双宿主各5文件、实际npm shim、`pathCheck:passed`、`smoke.status:passed`、`cleanup:removed`、历史`matched-before-update`、完整验收约10.253秒、普通目录Edge157浏览器流程）。PowerShell/Bash安装代码块语法检查通过。真实双宿主新会话加载、原生三平台新候选CI、全新机器的从源安装仍未执行，包消费者不冒充真实宿主行为。
 
+**本机真实安装及远端验收补充（2026-12-01）**：用户明确授权提交推送及本机升级，`b8b92f952d173848020f66b2ff402f27554e070e` 已推送main。按更新后的INSTALL PowerShell流程实际从GitHub隔离clone干净提交、npm ci、CLI/Web构建、打包、旧包备份、正常停止旧服务、global安装、双宿主复制和完整验收。实际PATH为全局 `harnessl3.ps1` 0.1.10，build source为上述提交、`sourceDirty:false`；`verification.json` full通过（16.313秒），`shell-path.json`通过，两个宿主各5文件与已装包一致（各2更新、3不变）；原活动技能junction及55文件SHA256不变，16个显式订阅工作区恢复零失败。随后用更新前原任务handoff再次执行full（11.675秒），`historyCheck:matched-before-update`、`pathCheck:passed`、`smoke.status:passed`、`cleanup:removed`。备份、源码、执行脚本、报告及CI原始页面位于 `I:\AI\HarnessL3-local\validation\v060-global-install-20261201-192218`。真实Windows原宿主安装链已验证，未自动初始化用户项目或替换用户技能库。
+
+[GitHub原生三平台验证 #46635687156](https://github.com/LChJo/HarnessL3/actions/runs/46635687156) 对上述功能提交最终结论 Success，耗时16分37秒；Windows、Ubuntu各458通过/4跳过，macOS 456通过/6跳过，均462项、零失败。3/3个构建、完整程序、浏览器、隔离包（含full安装验证）及工件上传任务均成功，3份工件已生成。当前补足0.1.10三平台程序与包验收及本机实际从干净源码安装；独立双宿主新会话加载、完整24h长时与npm发布仍未执行，不将包/CLI验收扩称宿主采纳效果。
+
 ## v0.59：已授权任务执行连续性（2026-12-01）
 
 按用户确认优化[开工与技能采用规格](SKILL_ADOPTION_SPEC.md#已授权任务的执行连续性v059)。运行时入口、运行参考及 skill-hub/4 优先识别实施授权，必要短计划在进度中展示后同轮继续，真实未决事项只暂停依赖操作；明确真实阻塞与可继续范围，禁止以计划/承诺结束授权实施。CLI 仍仅交付指导文本，无宿主权限控制和 Schema 改动，原回执及用户库保持。

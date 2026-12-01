@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.60 installation validation, actual candidate/package and local installation scope, v0.59 successful native three-platform CI and prior v0.58/v0.57 evidence.",
+      "claim": "Records v0.60 actual clean-source local global installation and successful native three-platform CI for b8b92f9, deferred independent host trials, v0.59 native CI and prior validation/migration evidence.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "28d818ec608f8bf315ad347c8c9e905c5d82b31355058ab6011e3d743d6d5b7f",
-      "observedAt": "2026-12-01T10:44:33.601Z"
+      "hash": "057f13f0baa51a09e6bd34df6580c1b24a08fbac227e2de89c6aafd93566c400",
+      "observedAt": "2026-12-01T11:40:10.001Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
