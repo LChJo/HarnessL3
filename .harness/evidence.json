@@ -4,12 +4,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000001",
       "kind": "document",
-      "claim": "Baseline v0.59 defines explicitly authorized implementation continuity, scoped waiting and concrete blockers; v0.58 model revision sharing and earlier migration/CI evidence remain.",
+      "claim": "Baseline v0.60 requires explicit installation routing, full PATH/service/isolated lifecycle acceptance, and independent host loading and project onboarding. Earlier baseline decisions remain.",
       "location": {
         "path": "docs/PROJECT_BASELINE.md"
       },
-      "hash": "3911d6745ade6d31f094d977d944dc24300227e90023ae8ea93366d2cac53957",
-      "observedAt": "2026-12-01T07:15:44.413Z"
+      "hash": "a6f32b7cb23c1c1c55df4e38ea2903f42041fc00f76cb17779221916faf07a06",
+      "observedAt": "2026-12-01T10:43:27.877Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000002",
@@ -164,12 +164,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "Runtime entry recognizes explicit implementation approval, proceeds in the same turn, pauses only dependent work and requires concrete blockers and independent work; unapproved complex work still requires confirmation.",
+      "claim": "Runtime entry prioritizes explicit install/update/installation verification, including existing CLI; known authorized work continues in the same turn with scoped waiting and concrete blockers.",
       "location": {
         "path": "agent-skills/harnessl3/SKILL.md"
       },
-      "hash": "19013d452f7fe1f9f1959a853229a8b383d414f9561351c2ee589c201ce5c9f4",
-      "observedAt": "2026-12-01T07:15:44.414Z"
+      "hash": "cb83431003b42743f89ad63ac4a1e7f3283c06b2d9fec82fc3c8d885d3aaaa86",
+      "observedAt": "2026-12-01T10:43:27.878Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000012",
@@ -184,12 +184,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000013",
       "kind": "source-code",
-      "claim": "Candidate 0.1.9 distinguishes the skill-hub/4 runtime update; package distribution, migration and existing test entry points remain.",
+      "claim": "Candidate 0.1.10 distinguishes explicit full installation acceptance; existing CLI, runtime skill and migration distribution and tests remain.",
       "location": {
         "path": "package.json"
       },
-      "hash": "42f2b2bb1eae203fe6055e039c9bb339108bb328b47c43eca41c677e0d8d4d65",
-      "observedAt": "2026-12-01T07:15:44.414Z"
+      "hash": "600373b8a2ebabe4b9dffd86a89d71420bbc0af606f43b054d5fc2baf530c308",
+      "observedAt": "2026-12-01T10:43:27.879Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000014",
@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records actual v0.59 candidate and local installation verification, successful native three-platform CI for 3a9b55a, deferred independent host trials, and prior v0.58/v0.57 validation and migration evidence.",
+      "claim": "Records v0.60 installation validation, actual candidate/package and local installation scope, v0.59 successful native three-platform CI and prior v0.58/v0.57 evidence.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "6063288c430f134cb088b44702d94b5bb051682278c780045c696e0cd1c10d9a",
-      "observedAt": "2026-12-01T08:47:00.431Z"
+      "hash": "28d818ec608f8bf315ad347c8c9e905c5d82b31355058ab6011e3d743d6d5b7f",
+      "observedAt": "2026-12-01T10:44:33.601Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
@@ -394,12 +394,12 @@
     {
       "id": "1adbda54-d648-4a22-a7b0-cf7f7a7ad845",
       "kind": "source-code",
-      "claim": "The actual npm consumer smoke requires 27 method files, migration and measurement tools, service build, archive roundtrip and real browser gates.",
+      "claim": "Real npm package consumer validates 27 methods, both skill-copy roots, full PATH/resident/isolated lifecycle mode plus saved-handoff comparison, runtime integrity negative checks, migration/measurement tools and browser workflow.",
       "location": {
         "path": "scripts/v1/package-smoke.mjs"
       },
-      "hash": "832eb0177aaf9f42c0bea1a4fce20e191dc3c87dc5c809f530b1a70f77431630",
-      "observedAt": "2026-11-25T18:33:08.717Z"
+      "hash": "2dc739bd57fab37d70586eeba7d8378fb2ab79432916034424a89df56c7f1666",
+      "observedAt": "2026-12-01T10:43:27.879Z"
     },
     {
       "id": "f3392c10-b6b2-4bfb-aa3a-e7860e44c55a",
@@ -434,12 +434,12 @@
     {
       "id": "d6360000-0000-4000-8000-000000000001",
       "kind": "source-code",
-      "claim": "Explicit installer verification checks package/runtime provenance, the actual resident build and RPC, optionally compares a saved handoff, and reports completed phases without automatically replaying failed business requests.",
+      "claim": "Explicit verifier preserves basic package/service/history diagnosis and full mode verifies actual PATH version/help, same resident build/RPC and isolated task/context/skill/link/archive lifecycle; protected temporary roots are rejected, confirmed stopped successful fixture removed, failed fixture retained.",
       "location": {
         "path": "scripts/verify-install.mjs"
       },
-      "hash": "f1ac47059037cc1dc5a2cdb765d22f37456e196157e181589139743e5d43eb55",
-      "observedAt": "2026-11-10T14:27:25.193Z"
+      "hash": "4a971beb195d25406eea7d76bd527ab889dccf119fac8a4e91be02b9590d72a4",
+      "observedAt": "2026-12-01T10:43:27.880Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000002",
@@ -464,22 +464,22 @@
     {
       "id": "d6360000-0000-4000-8000-000000000004",
       "kind": "document",
-      "claim": "The platform installation flows preserve an old package, verify the expected clean source and running build, and describe explicit saved-handoff checks and data-preserving rollback. Reviewed for v0.44 directory workspace support and retained compatibility boundaries. Restricted-host troubleshooting distinguishes command provisioning from CLI permission diagnostics and scopes approval to actual failed access.",
+      "claim": "Platform installation procedures preserve old package and skills, check the actual source/build, run full installation verifier and verify original shell PATH commands and copy receipts; preserve original data roots, history and scoped permission recovery.",
       "location": {
         "path": "INSTALL.md"
       },
-      "hash": "5269fc17870889b35222fdd88e976c826ac750ed491a2647ddccbfa84ea9de32",
-      "observedAt": "2026-11-10T13:26:17.707Z"
+      "hash": "3593e0486ff45330de5a117512853e5ee28b759ab721af69e6685945aebc9b6b",
+      "observedAt": "2026-12-01T10:43:27.880Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000005",
       "kind": "document",
-      "claim": "English installation guidance distinguishes a missing CLI from project setup, reuses relevant authorization, uses the maintained INSTALL guide, and preserves old handoffs, package/skill backups, data roots and single-service recovery boundaries. Reviewed for v0.44 directory workspace support and retained compatibility boundaries. Installation consent does not grant OS/sandbox access; copy and service verification outcomes remain separate.",
+      "claim": "Installation reference routes explicit requests through the chosen actual source and unified guide, requires copied skill bytes, full PATH/service/isolated task verification and original-shell checks, and preserves history and consent boundaries.",
       "location": {
         "path": "agent-skills/harnessl3/references/install-update.md"
       },
-      "hash": "4bc9324e768793d41da7a742322ad7020f30e45e6989af6ec023e7bf84a0439b",
-      "observedAt": "2026-11-10T13:26:17.707Z"
+      "hash": "6949f56045fef0f16299e891727119f13793a9ac55fd9318e91285ea669fdf57",
+      "observedAt": "2026-12-01T10:43:27.880Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000006",
@@ -534,12 +534,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000b",
       "kind": "document",
-      "claim": "TC22/26/27 distinguish routing and distribution checks from real-host same-turn edits, waiting only for dependent work and concrete blocker handling. TC28-35 and native CI/24-hour boundaries remain.",
+      "claim": "TC22/26/27 cover complete install routing, actual PATH and service identity, isolated lifecycle, wrong PATH and protected roots, separately from host loading/semantic onboarding. Prior TC28-35 remain.",
       "location": {
         "path": "docs/spec/acceptance.md"
       },
-      "hash": "1ba2d9ce6d1690012625d29e9173c89a6027e6d5e9b2df9c2e71b25712d177d1",
-      "observedAt": "2026-12-01T07:15:44.415Z"
+      "hash": "adf63f3e61e03443ba36ab4856983e4af96958b71c019bbc0e2542bbc2cd0f0b",
+      "observedAt": "2026-12-01T10:43:27.880Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000c",
@@ -554,32 +554,32 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000d",
       "kind": "document",
-      "claim": "CLI contract specifies skill-hub/4 authorized continuation and original archived versions, plus model sharing metrics, independent audit and existing receipt/link compatibility.",
+      "claim": "CLI contract requires full installation verification and original-shell commands, keeps basic/history diagnostics and no-user-project-init boundary, with previous routing and archive compatibility.",
       "location": {
         "path": "docs/spec/cli-contract.md"
       },
-      "hash": "926f6cecad3598f17656650157d5cacae6042bccb5b9bf14a12eb373f2ad6a85",
-      "observedAt": "2026-12-01T07:15:44.415Z"
+      "hash": "3e12334fc2533e8dd5edf4e0f8059cac42a5621876eb235730980c79bcc2dac0",
+      "observedAt": "2026-12-01T10:43:27.880Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000e",
       "kind": "document",
-      "claim": "FR15 requires same-turn execution within known authorization, scoped wait, concrete blockers and independent work; existing model sharing, branch grouping and migration constraints remain.",
+      "claim": "FR15 defines explicit installation/update/verification precedence and actual package/skill/PATH/service/isolated task completion along with same-turn execution and existing isolation constraints.",
       "location": {
         "path": "docs/spec/product.md"
       },
-      "hash": "7a46adafa5ec117483e2c3e2b23daf0821c38069a25fae1748d6fe1517da4e86",
-      "observedAt": "2026-12-01T07:15:44.416Z"
+      "hash": "9b0b242991864f7f4099afc8fee23775e6d6f83918aa500a58cc9aa65d525c85",
+      "observedAt": "2026-12-01T10:43:27.882Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000f",
       "kind": "document",
-      "claim": "Navigation links v0.59 execution continuity and earlier v0.58/v0.57 validation, preserving remaining host, 24-hour and publication boundaries.",
+      "claim": "Navigation includes v0.60 install acceptance, earlier v0.59 execution continuity, native CI and remaining host/long-soak/publication boundaries.",
       "location": {
         "path": "docs/spec/README.md"
       },
-      "hash": "be40a64171a8cb2c67f6424bcc0536a7f5302ff92f88c4edf92e30e9ffeb5c5f",
-      "observedAt": "2026-12-01T07:15:44.416Z"
+      "hash": "1488d8b3f930e3a9b539952845037177f3555e2f22be4db32238baa9101a33bd",
+      "observedAt": "2026-12-01T10:43:27.882Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000010",
@@ -594,12 +594,12 @@
     {
       "id": "d6360000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "Current agent rules enforce authorized continuation, scoped waiting and specific blocker reporting, preserving project, permissions, history, migration and previous validation boundaries.",
+      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "f45793140dbd4aef1c40519bf62b4d2379256cf5154e66f18ac74769019ffdce",
-      "observedAt": "2026-12-01T08:13:32.811Z"
+      "hash": "bee0fb1a71494a93ed401c15deccfa2f890a7e25623cf01397618569047ce4b4",
+      "observedAt": "2026-12-01T10:43:27.883Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000012",
@@ -764,12 +764,12 @@
     {
       "id": "d6370000-0000-4000-8000-000000000005",
       "kind": "document",
-      "claim": "Current agent rules enforce authorized continuation, scoped waiting and specific blocker reporting, preserving project, permissions, history, migration and previous validation boundaries.",
+      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "f45793140dbd4aef1c40519bf62b4d2379256cf5154e66f18ac74769019ffdce",
-      "observedAt": "2026-12-01T08:13:32.811Z"
+      "hash": "bee0fb1a71494a93ed401c15deccfa2f890a7e25623cf01397618569047ce4b4",
+      "observedAt": "2026-12-01T10:43:27.883Z"
     },
     {
       "id": "c5cfe9cf-9cd7-47e0-9b89-7942dff8db74",
@@ -794,12 +794,12 @@
     {
       "id": "4b7bd625-f0d0-4cab-b25c-415b29b9b6f0",
       "kind": "document",
-      "claim": "Project navigation describes L3 context routing, authorized same-turn execution and scoped waiting without controlling host tool permissions.",
+      "claim": "Project navigation explains explicit installation, original host PATH/service and isolated task acceptance, separate from actual project onboarding and host loading.",
       "location": {
         "path": "README.md"
       },
-      "hash": "c7c261ea1c599f40fef35c6eaa5b92d760d7130c3a12a40cbd61bceeace53ca5",
-      "observedAt": "2026-12-01T07:15:44.417Z"
+      "hash": "67116768e9aab81130d6a28b701bc40530aef2075b6a8161bf235b440a680b0e",
+      "observedAt": "2026-12-01T10:43:27.883Z"
     },
     {
       "id": "f0aebaaa-4e29-4f81-90e2-ce786eb7ee3d",
@@ -974,12 +974,12 @@
     {
       "id": "116a4c91-d92b-427b-8016-2fcaca15b51d",
       "kind": "document",
-      "claim": "Tracked evidence-referenced text uses LF across platforms, including current-state, packed archive, delta, migration, acceptance fixtures and the v0.59 skill adoption specification.",
+      "claim": "Tracked evidence-referenced text uses LF across platforms, including the v0.60 installation-verifier regression fixture.",
       "location": {
         "path": ".gitattributes"
       },
-      "hash": "42358d748fda3986c4769db6180ca8e5b7d70c464f9b857b3774e17286c7972b",
-      "observedAt": "2026-12-01T08:32:38.749Z"
+      "hash": "05bd946e4d3d6da66209768573633134c69cdab39099d89be083900884a4063c",
+      "observedAt": "2026-12-01T10:43:27.883Z"
     },
     {
       "id": "f9fd6a5e-1dc9-4263-94bd-68869da716e9",
@@ -1450,6 +1450,16 @@
       },
       "hash": "454df315a570bf5bbca6d46ca44791388550e9b09c6def59c8c4b5dfb7341ad5",
       "observedAt": "2026-11-26T08:24:51.983Z"
+    },
+    {
+      "id": "82c33efb-5e82-4af1-a333-e0df031b9172",
+      "kind": "source-code",
+      "claim": "TC26 native verifier regression uses controlled PATH shim and protected temporary paths to verify complete isolated task cycling without registering in the resident root, wrong version/help rejection and safe boundary refusal.",
+      "location": {
+        "path": "tests/v1/installation-verifier.test.mjs"
+      },
+      "hash": "43bb9d13f985bcb6d4b4919792f35e3d7d3f7c075977e3bf9872d4676db167f2",
+      "observedAt": "2026-12-01T10:43:27.884Z"
     }
   ]
 }

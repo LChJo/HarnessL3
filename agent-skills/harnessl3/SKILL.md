@@ -17,8 +17,12 @@ Route skills for the current stage each turn. Read or reuse complete, version-ma
 
 ## 1. Route the current turn
 
+An explicit request to install, update or verify the installation takes precedence over ordinary task routing, even if the CLI is already available. Read [install-update.md](references/install-update.md), perform the requested authorized setup/verification through the actual host, and complete its acceptance checks before reporting success. Do not turn an installation request into an ordinary context task or require an already-installed CLI to bootstrap itself. Resume the original user task only after the required installation checks succeed; report concrete incomplete stages otherwise.
+
 ```text
 User request
+|-- Explicit installation/update/installation-verification request
+|   `-- install-update.md -> execute and verify in the current host; do not recurse
 |-- Setup already declined/cancelled for this task -> work normally; do not ask again
 |-- Unanswered setup question -> independent work only; keep the question pending
 |-- Valid parent handoff -> inherit scope/selection; obtain only missing bodies
@@ -43,7 +47,7 @@ Proceed to stages 2-3 for the chosen operation. Reuse known setup facts and auth
 ```text
 Chosen CLI operation
 |-- CLI missing/incompatible -> read install-update.md
-|   |-- Installation/update authorized -> install, then resume this operation
+|   |-- Installation/update authorized -> install and verify, then resume this operation
 |   `-- No authorization -> offer installation; pending: independent work only;
 |                         declined/cancelled: work without L3 for this task
 |-- Archive-only handoff/read/history -> preserve its original target; no project initialization

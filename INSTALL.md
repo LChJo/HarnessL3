@@ -10,7 +10,7 @@
 - Windows、macOS、Linux 从源码安装均需 **Node.js >=24.12.0 且 <25**、随附 npm、Git，以及 GitHub/npm registry 网络访问。普通目录运行只需对应 Node.js；Git 项目运行仍需 Git。已有安装包可通过 npm 安装，无需为普通目录另建 Git 仓库。先运行 `node --version`、`npm --version`、`git --version`；缺少依赖时先安装，不忽略引擎约束。
 - npm 全局 prefix 必须可写，并将其命令目录加入 PATH；不要自动使用管理员权限。私有仓库需要使用机器已有的 GitHub 认证，不能将凭证写入命令或日志。
 
-**首次安装和更新使用同一段命令**。脚本在独立临时目录下载源码、安装依赖、构建并全局安装 CLI，再从安装包复制运行时 skill。
+**首次安装和更新使用同一段命令**。脚本在独立临时目录下载源码、安装依赖、构建并全局安装 CLI，再从安装包复制运行时 skill，并在原宿主环境完成实际命令、服务及隔离任务验收。若由 agent 执行，明确要求安装/更新后应实际完成这些步骤，不只提供命令；确认失败环节、按授权恢复并重新验证。显式选定本地安装包时，沿用备份、停止、全局安装、复制和完整验收步骤，仅用指定包替换下载、构建和打包。
 
 ## Windows：PowerShell
 
@@ -56,12 +56,36 @@
         Invoke-L3Step npm.cmd @('install', '-g', $packages[0].FullName, '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund')
         Invoke-L3Step $binary @('--version')
         Invoke-L3Step $binary @('--help')
-        Invoke-L3Step node @((Join-Path $modules 'harnessl3/scripts/install-agent-skills.mjs'))
-        Invoke-L3Step node @((Join-Path $modules 'harnessl3/scripts/verify-install.mjs'), '--expected-commit', $sourceCommit, '--report', (Join-Path $stage 'verification.json'))
-        Write-Host "Installed command: $binary"
+        $skillCopy = (& node (Join-Path $modules 'harnessl3/scripts/install-agent-skills.mjs'))
+        if ($LASTEXITCODE -ne 0) { throw 'Runtime skill copy failed; inspect the actual installer diagnostics' }
+        $skillResult = ($skillCopy -join "`n") | ConvertFrom-Json
+        if (-not $skillResult.ok -or @($skillResult.results).Count -ne 2) { throw 'Runtime skill copy incomplete' }
+        [IO.File]::WriteAllText((Join-Path $stage 'skill-copy.json'), ($skillCopy -join "`n"), [Text.UTF8Encoding]::new($false))
     } finally {
         Pop-Location
     }
+    $verificationFile = Join-Path $stage 'verification.json'
+    Invoke-L3Step node @((Join-Path $modules 'harnessl3/scripts/verify-install.mjs'), '--mode', 'full', '--expected-commit', $sourceCommit, '--report', $verificationFile)
+    $verified = Get-Content -Raw -Encoding UTF8 $verificationFile | ConvertFrom-Json
+    if (-not $verified.ok -or $verified.pathCheck -ne 'passed' -or $verified.smoke.status -ne 'passed') { throw 'Full installation verification is incomplete' }
+    $resolved = Get-Command harnessl3 -ErrorAction Stop
+    if ($resolved.CommandType -notin @('Application', 'ExternalScript') -or -not $resolved.Source) { throw 'PATH harnessl3 is shadowed by a shell alias or function' }
+    $pathVersion = (& harnessl3 --version)
+    if ($LASTEXITCODE -ne 0 -or ($pathVersion -join "`n").Trim() -ne $verified.build.packageVersion) { throw 'PATH harnessl3 version mismatch' }
+    $pathHelp = (& harnessl3 --help)
+    if ($LASTEXITCODE -ne 0) { throw 'PATH harnessl3 help failed' }
+    $expectedHelp = (& $binary --help)
+    if ($LASTEXITCODE -ne 0 -or ($pathHelp -join "`n") -cne ($expectedHelp -join "`n")) { throw 'PATH harnessl3 build/help mismatch' }
+    $statusText = (& harnessl3 serve status --json)
+    if ($LASTEXITCODE -ne 0) { throw 'PATH harnessl3 service check failed' }
+    $status = ($statusText -join "`n") | ConvertFrom-Json
+    if (-not $status.ok -or $status.data.result.state -ne 'running' -or $status.data.result.instanceId -ne $verified.service.instanceId -or $status.data.result.build.runtimeHash -ne $verified.build.runtimeHash) { throw 'PATH harnessl3 service identity mismatch' }
+    $rpcText = (& harnessl3 project list --json)
+    if ($LASTEXITCODE -ne 0) { throw 'PATH harnessl3 RPC failed' }
+    $rpc = ($rpcText -join "`n") | ConvertFrom-Json
+    if (-not $rpc.ok -or $rpc.data.operation -ne 'project list' -or $rpc.data.status -ne 'complete') { throw 'PATH harnessl3 RPC incomplete' }
+    [IO.File]::WriteAllText((Join-Path $stage 'shell-path.json'), ([ordered]@{ok=$true; command=$resolved.Source; version=$verified.build.packageVersion; runtimeHash=$verified.build.runtimeHash; instanceId=$verified.service.instanceId} | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+    Write-Host "Installed and verified command: $($resolved.Source)"
 }
 ```
 
@@ -73,6 +97,7 @@
 (
     set -euo pipefail
     node -e 'const [a,b]=process.versions.node.split(/\./).map(Number); process.exit(a===24 && b>=12 ? 0 : 1)'
+    original_cwd=$(pwd -P)
     ref='main'
     stage=$(mktemp -d "${TMPDIR:-/tmp}/harnessl3-install-XXXXXXXX")
     printf 'Install workspace: %s\n' "$stage"
@@ -100,13 +125,27 @@
     npm install -g "${packages[0]}" --omit=dev --ignore-scripts --no-audit --no-fund
     "$binary" --version
     "$binary" --help
-    node "$package_root/scripts/install-agent-skills.mjs"
-    node "$package_root/scripts/verify-install.mjs" --expected-commit "$source_commit" --report "$stage/verification.json"
-    printf 'Installed command: %s\n' "$binary"
+    node "$package_root/scripts/install-agent-skills.mjs" > "$stage/skill-copy.json"
+    node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!r.ok||r.results.length!==2) process.exit(1)' "$stage/skill-copy.json"
+    cd "$original_cwd"
+    hash -r
+    node "$package_root/scripts/verify-install.mjs" --mode full --expected-commit "$source_commit" --report "$stage/verification.json"
+    resolved=$(command -v harnessl3)
+    test -x "$resolved"
+    path_version=$(harnessl3 --version)
+    expected_version=$("$binary" --version)
+    test "$path_version" = "$expected_version"
+    path_help=$(harnessl3 --help)
+    expected_help=$("$binary" --help)
+    test "$path_help" = "$expected_help"
+    harnessl3 serve status --json | node -e 'const fs=require("fs"),s=JSON.parse(fs.readFileSync(0,"utf8")),v=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!v.ok||v.pathCheck!=="passed"||v.smoke.status!=="passed"||!s.ok||s.data.result.state!=="running"||s.data.result.instanceId!==v.service.instanceId||s.data.result.build.runtimeHash!==v.build.runtimeHash) process.exit(1)' "$stage/verification.json"
+    harnessl3 project list --json | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8")); if(!r.ok||r.data.operation!=="project list"||r.data.status!=="complete") process.exit(1)'
+    node -e 'const fs=require("fs"),v=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));fs.writeFileSync(process.argv[2],JSON.stringify({ok:true,command:process.argv[3],version:v.build.packageVersion,runtimeHash:v.build.runtimeHash,instanceId:v.service.instanceId},null,2)+"\n")' "$stage/verification.json" "$stage/shell-path.json" "$resolved"
+    printf 'Installed and verified command: %s\n' "$resolved"
 )
 ```
 
-安装后的命令不依赖临时源码目录。`verification.json` 记录源提交、依赖锁指纹、实际运行文件指纹、服务构建身份和 RPC 检查结果；`--version` 保留包版本，`--help` 另显示构建源提交。只有验证成功才输出安装完成。需要保留验证凭据和回滚包时，请先将它们存放到项目源码以外的长期位置，再回收本次临时目录。
+安装后的命令不依赖临时源码目录。`verification.json` 记录源提交、依赖锁指纹、实际运行文件指纹、PATH 命令、服务构建身份、RPC 和隔离任务验证；`shell-path.json` 记录原宿主shell实际执行的命令与版本、服务身份。`--version` 保留包版本，`--help` 另显示构建源提交。只有两份检查均成功、技能复制已核对，才输出安装完成。安装脚本不静默修改永久PATH；若裸命令失败或有旧命令遮蔽，按实际 `Get-Command harnessl3 -All` / `type -a harnessl3` 和 npm prefix 修复，回到原宿主重跑验证。需要保留验证凭据和回滚包时，请先将它们存放到项目源码以外的长期位置，再回收本次临时目录。
 
 ## 运行时 skill 的复制与调用
 
@@ -150,14 +189,14 @@ skill 的安装更新、项目接入、运行细节与子任务说明位于 `ref
 3. 在原工作目录执行 `harnessl3 --version` 和 `harnessl3 --help`，确认 PATH 命令与脚本输出一致，构建源提交符合下载记录。Windows 用 `Get-Command harnessl3 -All`，macOS/Linux 用 `type -a harnessl3` 排查多个安装。找不到命令时，将 Windows 的 `npm prefix -g` 或 macOS/Linux 的 `$(npm prefix -g)/bin` 加入 PATH，或使用脚本输出的绝对命令路径。
 4. 检查运行时 skill 复制结果，确认两个宿主都返回成功，再新建或刷新宿主会话。
 
-运行时验证会启动或复用当前数据根的服务，确认实际运行的是新构建并执行只读 RPC；默认总等待上限120秒，可通过验证工具的 `--timeout-ms <毫秒>` 调整，最长600秒。该等待上限是故障处理参数。初始化中的活锁显示 `unavailable` 和 `startup-in-progress`，应等待同一启动进程；不要删除锁或强杀未知进程。进度写入 stderr，最终只输出一个 JSON 结果。`checks` 仅列成功阶段；验证失败不意味着包替换或技能复制未发生。
+完整运行时验证使用 `--mode full`，先核对 PATH 版本与完整帮助，再启动或复用当前数据根的服务，核对实际运行构建及 PATH 命令连接的同一服务并执行只读 RPC。随后在独立临时普通目录及独立数据根中运行机械任务链：init夹具、task start/select、精确上下文、所选技能原字节读取、签发no-open链接、close和原handoff比较；不改用户项目或真实任务、技能库及数据根，不打开浏览器。正常停止夹具服务后回收成功夹具，失败保留目录和具体阶段，不强制删除。只有 `ok:true`、`pathCheck:passed`、`smoke.status:passed` 且原宿主裸命令复验通过才算完整安装验收。缺省 `basic` 模式保留轻量包/服务诊断，不等于完整验收。默认总等待上限120秒（另留最多15秒用于安全停止隔离夹具），可通过验证工具的 `--timeout-ms <毫秒>` 调整，最长600秒。初始化中的活锁显示 `unavailable` 和 `startup-in-progress`，应等待同一启动进程；不要删除锁或强杀未知进程。进度写入 stderr，最终只输出一个 JSON 结果。`checks` 仅列成功阶段；验证失败不意味着包替换或技能复制未发生。
 
 服务运行状态与后台档案恢复进度分别记录。控制端点运行不表示每个工作区都已完成恢复；已知任务的历史交接以原包比较结果为准，失败或未检查范围保留在报告中。
 
 更新前已有明确的 L3 任务时，在停止旧服务前将 `task handoff <实际taskId> --json` 的完整结果以 UTF-8 保存到项目外。更新后回到该任务所属的原工作目录，执行：
 
 ```text
-node <已安装harnessl3包绝对路径>/scripts/verify-install.mjs --handoff-before <更新前handoff.json> --report <本机核验结果.json>
+node <已安装harnessl3包绝对路径>/scripts/verify-install.mjs --mode full --handoff-before <更新前handoff.json> --report <本机核验结果.json>
 ```
 
 显式数据根加上 `--data-dir <原绝对路径>`。工具按该结果中的真实 task/worktree ID 只读恢复并比较上下文包、技能计划与版本绑定，不创建任务、不续期。成功返回 `historyCheck:"matched-before-update"`；未提供旧包时返回 `"not-requested"`，不能据此声称历史交接已核验。响应丢失或归档读取失败会保留错误，不自动重发业务请求。

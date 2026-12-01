@@ -1,5 +1,7 @@
 # HarnessL3 CLI 工作规格 v1.0
 
+v0.60（2026-12-01）：显式安装、更新及核验优先路由。完整安装要求真实包、技能复制、当前宿主PATH、常驻服务/RPC与隔离任务链验收；basic验证保留作诊断。FR12/15、TC22/26/27，见[CLI契约](cli-contract.md#5-skill-hub-和迁移兼容)及[安装指南](../../INSTALL.md)。
+
 v0.59（2026-12-01）：明确实施授权优先，同轮展示必要计划后继续实施；仅未获授权的复杂改动和真实未决决定暂停依赖部分。skill-hub/4、入口及运行参考共同表达，具体阻塞和独立工作必须可辨。FR15、TC22/26/27，见[优化规格](../implementation/SKILL_ADOPTION_SPEC.md#已授权任务的执行连续性v059)。
 
 v0.58（2026-11-26）：多worktree模型版本共享、重复证据路径读取和分支分组详见[模型契约](model-context.md)、[CLI契约](cli-contract.md)、[Web契约](web.md)及[验收矩阵](acceptance.md)，实际结果见[实施状态](../implementation/STATUS.md)。
