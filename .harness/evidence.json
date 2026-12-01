@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records actual v0.59 candidate and installation verification scope, deferred independent host trials, and prior v0.58/v0.57 validation and migration evidence.",
+      "claim": "Records actual v0.59 candidate and local installation verification, successful native three-platform CI for 3a9b55a, deferred independent host trials, and prior v0.58/v0.57 validation and migration evidence.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "fcfad0b65a268b1743f90f425e56cf4af427f0f5d7db03f43108c7f07a93e26f",
-      "observedAt": "2026-12-01T08:32:38.742Z"
+      "hash": "6063288c430f134cb088b44702d94b5bb051682278c780045c696e0cd1c10d9a",
+      "observedAt": "2026-12-01T08:47:00.431Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
