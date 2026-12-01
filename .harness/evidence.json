@@ -4,12 +4,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000001",
       "kind": "document",
-      "claim": "Baseline v0.58 records approved model revision sharing, branch grouping and worktree-isolated verification; prior v0.57 migration and native CI evidence remain recorded.",
+      "claim": "Baseline v0.59 defines explicitly authorized implementation continuity, scoped waiting and concrete blockers; v0.58 model revision sharing and earlier migration/CI evidence remain.",
       "location": {
         "path": "docs/PROJECT_BASELINE.md"
       },
-      "hash": "861e4a8edc6392f599bb46c4a606db63445ae3d69c68fee2edcddb09bf9bd645",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "3911d6745ade6d31f094d977d944dc24300227e90023ae8ea93366d2cac53957",
+      "observedAt": "2026-12-01T07:15:44.413Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000002",
@@ -64,12 +64,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000007",
       "kind": "source-code",
-      "claim": "TaskService preserves actual task bindings and receipts, uses per-task delta reconstruction in packed format, scopes archive closure and avoids cold search initialization for new entries. Delta chains write a full baseline every 32 operations so read and full-audit reconstruction stays bounded.",
+      "claim": "TaskService preserves actual task bindings and receipts, scoped recovery and bounded task deltas; skill-hub/4 delivers same-turn implementation, scoped waiting and concrete-blocker guidance through start/prompt without controlling host permissions.",
       "location": {
         "path": "core/context.ts"
       },
-      "hash": "c46fc2bae5734672eaa320bec2ca102ffdb6b72e11f9dc23e35929709302fcbd",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "47e302f879489bc99d5a76c3796ffa8874f675ebbe14331ba89a31d8913da70c",
+      "observedAt": "2026-12-01T07:15:44.414Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000008",
@@ -164,12 +164,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "The runtime entry determines stage before changes, requires actual confirmation for new complex work, reuses applicable approvals and applies complete version-matched method bodies.",
+      "claim": "Runtime entry recognizes explicit implementation approval, proceeds in the same turn, pauses only dependent work and requires concrete blockers and independent work; unapproved complex work still requires confirmation.",
       "location": {
         "path": "agent-skills/harnessl3/SKILL.md"
       },
-      "hash": "8a8deae289d9d264960d914f077e22417ec840630252e43d0735b0ed4901a3a8",
-      "observedAt": "2026-11-21T17:31:31.598Z"
+      "hash": "19013d452f7fe1f9f1959a853229a8b383d414f9561351c2ee589c201ce5c9f4",
+      "observedAt": "2026-12-01T07:15:44.414Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000012",
@@ -184,12 +184,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000013",
       "kind": "source-code",
-      "claim": "Candidate package ships explicit offline packed-storage migration alongside existing runtime, CLI and skill distribution; includes new long-run and scale test entry scripts.",
+      "claim": "Candidate 0.1.9 distinguishes the skill-hub/4 runtime update; package distribution, migration and existing test entry points remain.",
       "location": {
         "path": "package.json"
       },
-      "hash": "c0f53253e1473eb58c004f9d62cf7373c08fc66b6651d2baf4966e5680cbb204",
-      "observedAt": "2026-11-25T18:21:06.724Z"
+      "hash": "42f2b2bb1eae203fe6055e039c9bb339108bb328b47c43eca41c677e0d8d4d65",
+      "observedAt": "2026-12-01T07:15:44.414Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000014",
@@ -304,12 +304,12 @@
     {
       "id": "7f0df0da-7a72-47aa-8953-343a7927cb24",
       "kind": "document",
-      "claim": "Runtime reference defines review and approval conditions, named method resolution, adoption, partial or truncated response recovery and the exact historic batch path.",
+      "claim": "Runtime reference defines authorized continuation, real blocker reporting, scoped decisions, approval boundaries, method adoption and exact historical recovery.",
       "location": {
         "path": "agent-skills/harnessl3/references/runtime.md"
       },
-      "hash": "a8917acf4783f573bf6444a39e30f3a2e2474b49028ab023a6ac13ebd0bbbb6d",
-      "observedAt": "2026-11-26T10:55:31.813Z"
+      "hash": "cdda538f1baee30c269ef03071109e520135078d0751d95f606c1291a15f6039",
+      "observedAt": "2026-12-01T07:15:44.415Z"
     },
     {
       "id": "2f63b728-1e83-4ac8-aff3-bd766333ee5e",
@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.58 measured multi-worktree reuse, validation and verified local global CLI upgrade, as well as v0.57 incident, migration and previously executed native CI.",
+      "claim": "Records actual v0.59 candidate and installation verification scope, deferred independent host trials, and prior v0.58/v0.57 validation and migration evidence.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "fca94dbda4439b679dbf1be8a8dcfb1704cf5c7e7779379a629ce49153e37f0e",
-      "observedAt": "2026-11-26T08:35:19.429Z"
+      "hash": "fcfad0b65a268b1743f90f425e56cf4af427f0f5d7db03f43108c7f07a93e26f",
+      "observedAt": "2026-12-01T08:32:38.742Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
@@ -534,12 +534,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000b",
       "kind": "document",
-      "claim": "TC28-35 add long-running resource, notification-storm, historical isolation and lossless migration acceptance; existing scenarios and observed-vs-unverified scope remain. Native three-platform functional/install CI is recorded separately from the deferred full 24h gate.",
+      "claim": "TC22/26/27 distinguish routing and distribution checks from real-host same-turn edits, waiting only for dependent work and concrete blocker handling. TC28-35 and native CI/24-hour boundaries remain.",
       "location": {
         "path": "docs/spec/acceptance.md"
       },
-      "hash": "aa543882867e79dc7aec36aafce2b99acdd6523950282f17afcb8e65abd8708e",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "1ba2d9ce6d1690012625d29e9173c89a6027e6d5e9b2df9c2e71b25712d177d1",
+      "observedAt": "2026-12-01T07:15:44.415Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000c",
@@ -554,32 +554,32 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000d",
       "kind": "document",
-      "claim": "CLI documents model sharing metrics, independent audit, metadata-only list scope and existing receipt/link compatibility.",
+      "claim": "CLI contract specifies skill-hub/4 authorized continuation and original archived versions, plus model sharing metrics, independent audit and existing receipt/link compatibility.",
       "location": {
         "path": "docs/spec/cli-contract.md"
       },
-      "hash": "cc96b193c0954a0022766a0b64b3eb21a223a0eb80733ce84f22b886d4ba01f8",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "926f6cecad3598f17656650157d5cacae6042bccb5b9bf14a12eb373f2ad6a85",
+      "observedAt": "2026-12-01T07:15:44.415Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000e",
       "kind": "document",
-      "claim": "Product specifies measured multi-worktree model sharing and branch grouping; previous runtime capacity, I/O and migration requirements remain.",
+      "claim": "FR15 requires same-turn execution within known authorization, scoped wait, concrete blockers and independent work; existing model sharing, branch grouping and migration constraints remain.",
       "location": {
         "path": "docs/spec/product.md"
       },
-      "hash": "dd889dc445ca2d3da6396ee8f1a75884f7eb0e604759230f77f01ba0efa269ce",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "7a46adafa5ec117483e2c3e2b23daf0821c38069a25fae1748d6fe1517da4e86",
+      "observedAt": "2026-12-01T07:15:44.416Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000f",
       "kind": "document",
-      "claim": "Current navigation links v0.57 implementation and actual local and native matrix results, with remaining 24-hour and publication boundaries.",
+      "claim": "Navigation links v0.59 execution continuity and earlier v0.58/v0.57 validation, preserving remaining host, 24-hour and publication boundaries.",
       "location": {
         "path": "docs/spec/README.md"
       },
-      "hash": "cc8ac4b56082c0deef1f2afb57110496b6775d000a5bbd03ac9c8cf4113434da",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "be40a64171a8cb2c67f6424bcc0536a7f5302ff92f88c4edf92e30e9ffeb5c5f",
+      "observedAt": "2026-12-01T07:15:44.416Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000010",
@@ -594,12 +594,12 @@
     {
       "id": "d6360000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "Current agent rules include v0.57 stage gates and evidence, preserve phase approval, original receipts, migration protection and existing web access rules. Acceptance wording distinguishes passed native three-platform functional CI from the deferred full 24h gate.",
+      "claim": "Current agent rules enforce authorized continuation, scoped waiting and specific blocker reporting, preserving project, permissions, history, migration and previous validation boundaries.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "b06c22531d77afbd6afbadc07310182ff7e30f889bd0651936917886e3c58b2f",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "f45793140dbd4aef1c40519bf62b4d2379256cf5154e66f18ac74769019ffdce",
+      "observedAt": "2026-12-01T08:13:32.811Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000012",
@@ -664,12 +664,12 @@
     {
       "id": "d6270000-0000-4000-8000-000000000002",
       "kind": "document",
-      "claim": "User-facing instructions describe scoped archive checks, runtime diagnostics, explicit offline preview/apply/resume and target switching only after verification.",
+      "claim": "Usage guide explains explicit implementation approval, same-turn continuation, partial waiting, actual checks and separate host/setup permissions, alongside existing CLI workflows.",
       "location": {
         "path": "docs/USAGE.md"
       },
-      "hash": "2232ca326146f33f35d664c7ad4943b539165cebaf995b5fa25f8991abcc1446",
-      "observedAt": "2026-11-26T10:55:31.813Z"
+      "hash": "faf2d55107a096fee1ad192ce5988cca8e04de16016dc6c154a502462c771a6a",
+      "observedAt": "2026-12-01T07:15:44.416Z"
     },
     {
       "id": "d6270000-0000-4000-8000-000000000003",
@@ -764,12 +764,12 @@
     {
       "id": "d6370000-0000-4000-8000-000000000005",
       "kind": "document",
-      "claim": "Current agent rules include v0.57 stage gates and evidence, preserve phase approval, original receipts, migration protection and existing web access rules. Acceptance wording distinguishes passed native three-platform functional CI from the deferred full 24h gate.",
+      "claim": "Current agent rules enforce authorized continuation, scoped waiting and specific blocker reporting, preserving project, permissions, history, migration and previous validation boundaries.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "b06c22531d77afbd6afbadc07310182ff7e30f889bd0651936917886e3c58b2f",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "f45793140dbd4aef1c40519bf62b4d2379256cf5154e66f18ac74769019ffdce",
+      "observedAt": "2026-12-01T08:13:32.811Z"
     },
     {
       "id": "c5cfe9cf-9cd7-47e0-9b89-7942dff8db74",
@@ -794,12 +794,12 @@
     {
       "id": "4b7bd625-f0d0-4cab-b25c-415b29b9b6f0",
       "kind": "document",
-      "claim": "Project navigation links approved v0.57 redesign, completed local migration and native three-platform CI run 45756492421; long soak and publication remain separate.",
+      "claim": "Project navigation describes L3 context routing, authorized same-turn execution and scoped waiting without controlling host tool permissions.",
       "location": {
         "path": "README.md"
       },
-      "hash": "17e18135817337d13104e85a4cda0a84282a6c8cc5937ad8ff95a428e5b250a7",
-      "observedAt": "2026-11-26T08:27:06.578Z"
+      "hash": "c7c261ea1c599f40fef35c6eaa5b92d760d7130c3a12a40cbd61bceeace53ca5",
+      "observedAt": "2026-12-01T07:15:44.417Z"
     },
     {
       "id": "f0aebaaa-4e29-4f81-90e2-ce786eb7ee3d",
@@ -814,12 +814,12 @@
     {
       "id": "2b9a98f4-94bc-4d27-a3e3-f7ed9b3c712f",
       "kind": "source-code",
-      "claim": "Native CLI checks cover the new route in start and prompt, one text display, exact compact/full receipt and handoff consistency.",
+      "claim": "Native CLI checks exercise skill-hub/4 start/prompt and text/JSON, original request replay, entry and runtime guidance, compact/full receipts, stage and archive consistency.",
       "location": {
         "path": "tests/v1/task-cli.test.mjs"
       },
-      "hash": "68409967401841d2c264a5504ecb3d785404bade223cd6c22072df1d391b202d",
-      "observedAt": "2026-11-21T17:31:31.598Z"
+      "hash": "0e280a7f6d25ea967382e3de8227fc4ee7de68265ff9554a87516aab5191bb39",
+      "observedAt": "2026-12-01T08:13:32.811Z"
     },
     {
       "id": "d6390000-0000-4000-8000-000000000001",
@@ -974,12 +974,12 @@
     {
       "id": "116a4c91-d92b-427b-8016-2fcaca15b51d",
       "kind": "document",
-      "claim": "Tracked evidence-referenced text uses LF across platforms, including current-state, packed archive, delta, migration and new acceptance fixtures.",
+      "claim": "Tracked evidence-referenced text uses LF across platforms, including current-state, packed archive, delta, migration, acceptance fixtures and the v0.59 skill adoption specification.",
       "location": {
         "path": ".gitattributes"
       },
-      "hash": "d37e630d1e523d199e7ba7544223728c9c0fc655f053ce144e7b3891ee703ebe",
-      "observedAt": "2026-11-25T18:33:08.729Z"
+      "hash": "42358d748fda3986c4769db6180ca8e5b7d70c464f9b857b3774e17286c7972b",
+      "observedAt": "2026-12-01T08:32:38.749Z"
     },
     {
       "id": "f9fd6a5e-1dc9-4263-94bd-68869da716e9",
@@ -1314,12 +1314,12 @@
     {
       "id": "0c1398a9-6ab0-4b53-be3d-af27170df29f",
       "kind": "document",
-      "claim": "Approved SA01–SA04 specification defines pre-implementation approval, complete delivery and adoption, original-batch recovery and reproducible real-host acceptance.",
+      "claim": "Approved v0.59 updates SA01-SA04 with authorized same-turn execution, scoped waiting and concrete blocker acceptance, separately from actual host behavior; original-batch recovery remains.",
       "location": {
         "path": "docs/implementation/SKILL_ADOPTION_SPEC.md"
       },
-      "hash": "7f40e8aa46d4c90cde6809a158155aa309adc49a31a031ac0cdee4b8e22aab57",
-      "observedAt": "2026-11-21T17:31:31.598Z"
+      "hash": "b2cc73cd9379df9ddce1e6c5d48b45f86008b4ffb0e15ed3b45b947aad038988",
+      "observedAt": "2026-12-01T07:17:55.855Z"
     },
     {
       "id": "fa0b94b7-6a85-464d-980a-79b8a1ec8598",

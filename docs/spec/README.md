@@ -1,5 +1,7 @@
 # HarnessL3 CLI 工作规格 v1.0
 
+v0.59（2026-12-01）：明确实施授权优先，同轮展示必要计划后继续实施；仅未获授权的复杂改动和真实未决决定暂停依赖部分。skill-hub/4、入口及运行参考共同表达，具体阻塞和独立工作必须可辨。FR15、TC22/26/27，见[优化规格](../implementation/SKILL_ADOPTION_SPEC.md#已授权任务的执行连续性v059)。
+
 v0.58（2026-11-26）：多worktree模型版本共享、重复证据路径读取和分支分组详见[模型契约](model-context.md)、[CLI契约](cli-contract.md)、[Web契约](web.md)及[验收矩阵](acceptance.md)，实际结果见[实施状态](../implementation/STATUS.md)。
 
 v0.57（2026-11-26）：[运行架构重设计规格](../implementation/ARCHITECTURE_REDESIGN_SPEC.md)是本专项设计、实施及验收入口。当前态、按需观测、操作级历史、packed事务、任务增量及离线迁移已在本机安装和实际验证；子规格描述新增格式/命令，旧v1部分作为兼容依据。TC28–35补充长期容量/I/O及迁移验收；本轮用户确认以实际9小时27分13秒Windows连续采样收尾，后续7a3d2f5原生三平台CI功能/安装门禁通过，完整24h及发布未标通过；实际范围见STATUS。

@@ -56,10 +56,14 @@ test('TC22 text routing is displayed once while structured entry data remains av
   const f = await setup(t)
   const started = await f.start()
   const entry = started.body.data
-  assert.equal(entry.routerVersion, 'skill-hub/3')
   const rules = entry.routingPrompt.split('\n')
   assert.match(rules[1], /current stage.*before.*changes/i)
-  assert.match(rules[2], /reviewable plan.*wait.*confirmation/i)
+  assert.match(rules[1], /explicit instruction to implement.*same turn/i)
+  assert.match(entry.routingPrompt, /reviewable plan.*wait.*confirmation/i)
+  assert.match(entry.routingPrompt, /pause only.*dependent work/i)
+  assert.match(entry.routingPrompt, /do not end.*plan.*promise/i)
+  assert.match(entry.routingPrompt, /specific blocker.*independent work/i)
+  assert.equal(entry.routerVersion, 'skill-hub/4')
   assert.match(entry.routingPrompt, /complete selected method bodies.*waiting conditions/i)
   const refreshed = await f.call(['task', 'prompt', entry.taskId])
   assert.equal(refreshed.code, 0, refreshed.stdout)
@@ -72,6 +76,23 @@ test('TC22 text routing is displayed once while structured entry data remains av
   const displayed = JSON.parse(stdout.slice(marker + 1))
   assert.equal(Object.hasOwn(displayed, 'routingPrompt'), false, 'The rules are already displayed above the structured data')
   for (const field of ['taskId', 'binding', 'directory', 'catalog']) assert.deepEqual(displayed[field], entry[field])
+  const replay = await f.start(started.body.requestId)
+  assert.equal(replay.body.replayed, true)
+  assert.deepEqual(replay.body.data, entry)
+})
+
+test('TC27 entry and runtime reference sources carry authorized-continuation and real-blocker guidance consistent with the router', async t => {
+  const files = ['../../agent-skills/harnessl3/SKILL.md', '../../agent-skills/harnessl3/references/runtime.md']
+  const surfaces = []
+  for (const file of files) {
+    const body = await readFile(new URL(file, import.meta.url), 'utf8')
+    assert.match(body, /permission/i, file)
+    surfaces.push(body)
+  }
+  const f = await setup(t)
+  surfaces.unshift((await f.start()).body.data.routingPrompt)
+  const guidance = [/explicit instruction to implement.*same turn/i, /pause only the dependent work/i, /do not end the turn with only a plan, promise or todo list/i, /specific blocker/i]
+  for (const phrase of guidance) for (const surface of surfaces) assert.match(surface, phrase)
 })
 
 test('TC22 UTF-8 file and byte stdin preserve multilingual skill reasons through restart', async t => {
