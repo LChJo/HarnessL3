@@ -8,6 +8,8 @@ Node v24.22.3 CLI/Web构建通过、41项定向程序测试全部通过（含新
 
 **本机真实全局更新（2026-12-04）**：用户明确授权全局安装，采用已通过隔离包验收的本地候选（0.1.10，源提交a4bc94fa64b6f4170139a86fd2239cf0a8cb2b23，sourceDirty:true，runtimeHash 9d805eb65c82a907c1506d6bd52b1bf75ddcf594dfa3950c082427ca18659d02；包SHA512与隔离报告一致）。保留旧包、旧任务handoff与活动库指纹，正常停止旧服务后安装。原宿主裸命令与新服务同一构建/实例，full验收18.880秒通过，pathCheck:passed、smoke.status:passed、cleanup:removed、historyCheck:matched-before-update。Codex/Claude Code各5文件复制核对成功（各1更新、4不变）；原活动技能实体路径及55文件指纹相同，16个工作区订阅恢复零失败。升级前实际签发的旧长链接和升级后实际48字符短链接均成功兑换，任务定位、原回环地址及CLI卡片精确匹配。安装记录和回滚包位于 `I:/AI/HarnessL3-local/validation/v062-global-install-1796351041896`。宿主新会话加载需独立观察。
 
+**原生三平台CI（2026-12-04）**：[GitHub Actions #47282018291](https://github.com/LChJo/HarnessL3/actions/runs/47282018291) 对功能提交 `0dc5f5b8c9c17fbf84bb6e0cdcfb94286bf4238b` 的最终结论为 Success，耗时16分22秒。Windows、Ubuntu及macOS三项 native job 均成功，包含构建、完整程序验证、浏览器及隔离安装包验收，三份原生验证工件均已生成。通过公开工作流状态和各job结果确认，未取得逐项测试日志计数。实际轮询、最终页面快照与job结果保存在 `I:/AI/HarnessL3-local/validation/ci-v062-1796365984596`。完整24h长时门禁和发布仍未执行。
+
 ## v0.61 来源摘要与原图定位（2026-12-04）
 
 本地候选在来源卡内按当时已返回的正文列出分类和数量。点击类别定位原对象或关系，条目详情可打开证据并返回。完整来源目录仍可搜索、分页。D03/D10、FR07、TC21 的行为见[Web 规格](../spec/web.md#来源摘要)。
