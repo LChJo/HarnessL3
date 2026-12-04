@@ -86,7 +86,7 @@ export async function packageSmoke() {
     const firstLink = await cli(['web', 'open', '--no-open'])
     assert.equal(firstLink.data.result.opened, false)
     assert.equal(firstLink.target, null)
-    assert.ok(new URLSearchParams(new URL(firstLink.data.result.url).hash.slice(1)).get('code'), 'the packaged workbench link carries authorization')
+    assert.ok(new URLSearchParams(new URL(firstLink.data.result.url).hash.slice(1)).get('s'), 'the packaged workbench link carries authorization')
     const initialized = await cli(['init'])
     assert.equal(initialized.ok, true)
     assert.equal(initialized.data.result.initialization.stage, 'scaffold-ready')
@@ -107,8 +107,11 @@ export async function packageSmoke() {
     assert.equal(taskLink.data.result.service.scope, 'user-data-root')
     assert.equal(taskLink.data.result.login.oneTime, false)
     assert.equal(taskLink.data.result.login.browserSessionTtlMs, 86_400_000)
-    assert.equal(linkParameters.get('worktree'), started.target.worktreeId)
-    assert.equal(linkParameters.get('task'), entry.taskId)
+    assert.deepEqual([...linkParameters.keys()], ['s'])
+    const origin = new URL(taskLink.data.result.url).origin
+    const resolved = await fetch(origin + '/session', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(linkParameters)) })
+    assert.equal(resolved.status, 200)
+    assert.deepEqual((await resolved.json()).target, { worktree: started.target.worktreeId, task: entry.taskId })
     assert.equal(entry.catalog.length, 27)
     for (const value of [entry.taskId, entry.binding.modelRevision, entry.binding.catalogRevision]) assert.ok(!entry.routingPrompt.includes(value), 'Routing text must refer to the structured task data')
     const skill = entry.catalog[0]

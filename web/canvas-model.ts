@@ -18,7 +18,7 @@ export function layoutMindmap(roots: MapItem[], expanded: string[]) {
   const open = new Set(expanded), nodes: PlacedItem[] = [], edges: MapEdge[] = [], frontier: PlacedItem[] = []
   const visible = new Map<string, MapItem[]>(), heights = new Map<string, number>()
   const children = (node: MapItem): MapItem[] => {
-    if (!open.has(node.id)) return []
+    if (node.sourceSummary || !open.has(node.id)) return []
     if (visible.has(node.id)) return visible.get(node.id)!
     const hits = node.children.filter(child => child.hit), hidden = node.children.filter(child => !child.hit)
     let hiddenCount = 0
@@ -33,19 +33,20 @@ export function layoutMindmap(roots: MapItem[], expanded: string[]) {
     visible.set(node.id, hits)
     return hits
   }
+  const cardHeight = (node: MapItem) => node.sourceSummary && node.sourceSummary.length > 2 ? 110 : node.kind === 'category' ? 86 : 74
   const size = (node: MapItem): number => {
     if (heights.has(node.id)) return heights.get(node.id)!
-    const height = Math.max(node.kind === 'category' ? 86 : 74, children(node).reduce((sum, child, i) => sum + size(child) + (i ? 16 : 0), 0))
+    const height = Math.max(cardHeight(node), children(node).reduce((sum, child, i) => sum + size(child) + (i ? 16 : 0), 0))
     heights.set(node.id, height)
     return height
   }
   function place(node: MapItem, top: number, depth: number, parent: PlacedItem | null) {
-    const height = node.kind === 'category' ? 86 : 74
+    const height = cardHeight(node)
     const placed = { ...node, depth, parentId: parent?.id ?? null, x: 350 + depth * 302, y: top + size(node) / 2 - height / 2, width: depth ? 236 : 224, height }
     nodes.push(placed)
     if (parent) edges.push({ source: parent.id, target: node.id, kind: 'branch', d: connection({ x: parent.x + parent.width, y: parent.y + parent.height / 2 }, { x: placed.x, y: placed.y + height / 2 }), hit: node.hit, relatedIds: node.relatedIds })
     const visible = children(node)
-    if (!visible.length) frontier.push(placed)
+    if (!visible.length && !node.sourceSummary) frontier.push(placed)
     let y = top
     for (const child of visible) { place(child, y, depth + 1, placed); y += size(child) + 16 }
   }

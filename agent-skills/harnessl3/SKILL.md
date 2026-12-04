@@ -100,7 +100,7 @@ Default task start captures a model snapshot without scanning source; source sta
 
 ## Output card: once per actual task
 
-After actual context and required skill bodies return (also for an explicit empty selection), obtain result.url with web open --no-open --task <actual-taskId> --json. Show this required localized card in commentary, then work:
+After actual context and required skill bodies return (also for an explicit empty selection), call web open --no-open --task <actual-taskId> --json. Copy the returned result.cardMarkdown verbatim into commentary (including the complete link target), then work. For older CLI versions without cardMarkdown, use the following template with the exact result.url. Never shorten, replace, or reconstruct the URL yourself:
 
 ```markdown
 > **HarnessL3 · 本次输出**

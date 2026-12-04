@@ -1,7 +1,7 @@
 import { projectContext as projectPrototype } from '../src/context-map'
 import type { Snapshot, Task } from '../src/context-types'
 import type { C4View, LegacyArchive, SelectedSkill } from './types'
-import type { MapItem } from './context-map'
+import { summarizeSources, type MapItem } from './context-map'
 import type { SkillPlan } from './skill-layout'
 
 /** Legacy projection is deliberately separate from formal UUID/SourceVersion data. */
@@ -18,6 +18,15 @@ export function legacyContext(archive: LegacyArchive): MapItem[] {
   // root displays original top-level dot IDs, with no hardcoded MGRP identity.
   const task = { ...record, modelRevision: record.modelRevision ?? snapshot.revision, disclosedIds: record.disclosedIds ?? [], packet: { modelRevision: record.packet?.modelRevision ?? snapshot.revision, contexts } } as Task
   const roots: MapItem[] = projectPrototype(snapshot, task, '')
+  const sources = roots.find(root => root.category === 'sources')!
+  const labels = new Map(sources.children.map(group => [group.id, group.title]))
+  sources.sourceSummary = summarizeSources(contexts.flatMap(body => {
+    const raw = body.metadata.source
+    const keys = (Array.isArray(raw) ? raw : [raw ?? '']).flatMap(value => value.split(/[,\s]+/)).filter(Boolean)
+    return (keys.length ? keys : ['unknown']).map(key => ({
+      nodeId: 'object:' + body.id, label: labels.get('sources:' + key) ?? key,
+    }))
+  }))
   function mark(item: MapItem) {
     if (item.fields.范围) item.fields.范围 = item.kind === 'relation' ? '关系引用' : item.kind === 'evidence' ? '证据引用' : '所引文件'
     if (item.id.startsWith('version:worktree:')) { item.title = '原工作区'; item.fields.范围 = '旧格式工作区' }

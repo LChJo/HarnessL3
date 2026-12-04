@@ -1,26 +1,55 @@
 import type { Entity, ModelSnapshot, TaskRecord, ViewData } from './types'
 
 export type Category = 'objects' | 'relations' | 'sources' | 'evidence' | 'versions'
+export type SourceGroup = { label: string; nodeIds: string[] }
 export type MapItem = {
   id: string; title: string; brief: string; category: Category; kind: 'category' | 'group' | 'object' | 'body' | 'relation' | 'source' | 'evidence' | 'version' | 'overflow'
   children: MapItem[]; hit: boolean; hits: number; state: 'available' | 'disclosed' | 'returned' | 'reference' | 'associated' | 'aggregate'
   relatedIds: string[]; entityId?: string; objectId?: string; evidenceId?: string; fields: Record<string, string>
-  overflowFor?: string; hiddenCount?: number; bodyFor?: string
+  overflowFor?: string; hiddenCount?: number; bodyFor?: string; sourceSummary?: SourceGroup[]
 }
 const categories: [Category, string, string][] = [['objects', '对象', '项目由哪些部分组成'], ['relations', '关系', '这些部分如何协作'], ['sources', '来源', '这些声明从哪里来'], ['evidence', '证据', '回到具体依据核对'], ['versions', '版本', '本次上下文对应哪一版']]
 const sourceName: Record<string, string> = { fact: '事实声明', human: '人工维护', inference: '推断' }
 const statusName: Record<string, string> = { verified: '已核验声明', 'needs-review': '待核验', unknown: '未知' }
 const evidenceName: Record<string, string> = { 'source-code': '源码依据', document: '文档依据', manual: '人工记录', inference: '推断依据' }
+
+export function summarizeSources(entries: { nodeId: string; label: string }[]): SourceGroup[] {
+  const groups = new Map<string, Set<string>>()
+  for (const { nodeId, label } of entries) {
+    const ids = groups.get(label) ?? new Set<string>()
+    ids.add(nodeId)
+    groups.set(label, ids)
+  }
+  return [...groups].map(([label, ids]) => ({ label, nodeIds: [...ids] }))
+}
+
+export function sourceAncestors(roots: MapItem[], targets: Set<string>): string[] {
+  const open: string[] = []
+  function visit(node: MapItem): boolean {
+    if (!node.hit) return false
+    let childMatches = false
+    for (const child of node.children) if (visit(child)) childMatches = true
+    if (childMatches) open.push(node.id)
+    return childMatches || targets.has(node.id)
+  }
+  for (const root of roots) if (root.category === 'objects' || root.category === 'relations') visit(root)
+  return open
+}
+
 function node(category: Category, id: string, title: string, brief = '', rest: Partial<MapItem> = {}): MapItem { return { id, title, brief, category, kind: 'group', children: [], hit: false, hits: 0, state: 'available', relatedIds: [], fields: {}, ...rest } }
 export function projectContext(model: ModelSnapshot | null, task: TaskRecord | null, view?: ViewData | null): MapItem[] {
   const roots = categories.map(([category, title, brief]) => node(category, 'category:' + category, title, brief, { kind: 'category' }))
-  if (!model) return roots
   const category = (id: Category) => roots.find(item => item.category === id)!
+  const bodies = task?.packet.contexts ?? []
+  category('sources').sourceSummary = summarizeSources(bodies.map(({ entity }) => ({
+    nodeId: entity.entityType + ':' + entity.id,
+    label: sourceName[entity.source] ?? entity.source,
+  })))
+  if (!model) return roots
   const entities = new Map(model.entities.map(entity => [entity.id, entity]))
   const objects = model.entities.filter(entity => entity.entityType === 'object')
   const children = new Map<string | null, Entity[]>()
   for (const object of objects) { const list = children.get(object.parentId) ?? []; list.push(object); children.set(object.parentId, list) }
-  const bodies = task?.packet.contexts ?? []
   const returned = new Set(bodies.map(body => body.entity.id))
   const disclosed = new Set(task?.initialDirectory.items.map(item => item.id) ?? [])
   for (const batch of task?.batches ?? []) for (const directory of batch.result?.directories ?? []) for (const brief of directory.items) disclosed.add(brief.id)

@@ -144,7 +144,7 @@ v0.59 起生成 `skill-hub/4`：明确实施指令即在已知和委托的范围
 | agent bind/unbind/status | `bindings:[{id,agent,sessionId,logFile,taskId,state,parserVersion,cursor,coverage}]`；unbind 返回停止后的记录 |
 | sync status/verify | `state`、`sourceEpoch`、`sourceVersion`、`sourceScanRevision`、`modelRevision`、`pendingPaths:[]`、`proofId`（无则 null）；verify 包含声明与自动检查各自结果 |
 | serve start/status/stop | `state:"running"\|"stopped"`、`url`、`instanceId`、`protocolVersion:1`；停止时 url/instanceId 为 null。status另可返回`draining`、`unavailable`或`conflict`，并附`diagnostic:{state,reason?,httpStatus?,systemCode?}`；表示查询完成，不把服务暂时不可达伪报为已停止 |
-| web open | `url`、`opened:boolean`；默认成功为true，--no-open为false。URL包含与初始目标绑定的本机访问凭证，签发后24小时内可反复使用。每次签发分别计算到期时间；访问凭证与CLI连接凭证分离 |
+| web open | `url`、`cardMarkdown`（与url完全一致的可直接输出卡片）、`opened:boolean`；默认成功为true，--no-open为false。URL优先使用22字符短码，服务保存与初始目标绑定的本机访问授权；兼容既有签名链接，签发后24小时内可反复使用。每次签发分别计算到期时间；访问凭证与CLI连接凭证分离 |
 | model validate | `valid:true`、`modelRevision`、`objectCount`、`relationCount`、`diagnostics:[]`；非法模型用错误封套及 details.diagnostics |
 | gc | `mode`、`candidates:[{path,kind,bytes,reason}]`、`totalBytes`、`removed:[]`，dry-run removed 为空 |
 | migrate prototype | `mode`、`migrationId`、`source`、`target`、`tasks:[{id,action:"copy"\|"skip"\|"conflict",completeness}]`、`sourcePreserved:true`；dry-run 不写注册/档案 |

@@ -62,7 +62,7 @@ export async function startServer(dataRoot: string, port = 0, onReady?: (record:
   let record: ServiceDescriptor
   let draining = false, active = 0, cancelledBeforeReady = false
   const drainWaiters: (() => void)[] = []
-  let webAccess: Awaited<ReturnType<typeof loadWebAccess>>
+  let webAccess!: Awaited<ReturnType<typeof loadWebAccess>>
   const streams = new Set<ServerResponse>()
   const bearer = (request: IncomingMessage) => secureEqual(request.headers.authorization ?? '', 'Bearer ' + token)
   let finish: (() => void) | undefined
@@ -76,6 +76,7 @@ export async function startServer(dataRoot: string, port = 0, onReady?: (record:
     await runtime.close()
     server.closeIdleConnections()
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    webAccess.close()
     await removeOwnedFile(descriptorFile, instanceId)
     await removeOwnedFile(lockFile, instanceId)
     finish?.()
@@ -103,28 +104,33 @@ export async function startServer(dataRoot: string, port = 0, onReady?: (record:
       }
       if (endpoint.pathname === '/browser-session' && request.method === 'POST') {
         if (!auth) return json(response, { error: 'Unauthorized' }, 401)
+        if (draining) return json(response, { error: 'Service draining' }, 503)
         const hasBody = Number(request.headers['content-length']) > 0 || request.headers['transfer-encoding']
         const target = hasBody ? linkTarget(await body(request)) : {}
-        return json(response, webAccess.issue(record.url, target))
+        return json(response, request.headers['x-harness-link-format'] === 'short-v1' ? webAccess.issueShort(record.url, target) : webAccess.issue(record.url, target))
       }
       if (endpoint.pathname === '/session' && request.method === 'POST') {
         if (request.headers.origin !== record.url) return json(response, { error: 'Forbidden origin' }, 403)
-        const value = await body(request) as { code?: string; worktree?: string; task?: string; batch?: string } | null
+        const value = await body(request) as { code?: string; s?: string; worktree?: string; task?: string; batch?: string } | null
         const now = Date.now()
         const rejected = (reason: string, message: string) => json(response, { error: { code: 'AUTH_REQUIRED', message, details: { reason } } }, 401)
-        if (!value || typeof value.code !== 'string' || !value.code) {
+        if (!value || (!Object.hasOwn(value, 'code') && !Object.hasOwn(value, 's'))) {
           if (cookieExpiry !== undefined && now < cookieExpiry) return json(response, { authenticated: true })
           if (cookieExpiry !== undefined) return rejected('session-expired', '访问授权已到期，请让当前 agent 重新生成访问链接。')
           return rejected('session-missing', '当前浏览器没有访问授权，请打开有效的访问链接。')
         }
-        const link = webAccess.verifyLink(record.url, value.code)
-        if (!link) return rejected('code-invalid-or-used', '访问链接无效，请让当前 agent 重新生成访问链接。')
+        const short = Object.hasOwn(value, 's')
+        const credential = short ? value.s : value.code
+        const link = typeof credential === 'string' && !(short && Object.hasOwn(value, 'code'))
+          ? short ? webAccess.verifyShort(record.url, credential) : webAccess.verifyLink(record.url, credential)
+          : null
+        if (!link) return rejected('code-invalid-or-used', '访问链接无效或已到期，请让当前 agent 重新生成访问链接。')
         if (link.expires <= now) return rejected('code-expired', '访问链接已超过有效期，请让当前 agent 重新生成访问链接。')
-        if (link.target.worktree !== value.worktree || link.target.task !== value.task || link.target.batch !== value.batch) {
+        if ((['worktree', 'task', 'batch'] as const).some(name => (!short || Object.hasOwn(value, name)) && link.target[name] !== value[name])) {
           return rejected('target-mismatch', '访问链接与目标不匹配，请打开原始访问链接。')
         }
         if ((cookieExpiry ?? 0) < link.expires) response.setHeader('set-cookie', webAccess.cookie(record.url, link.expires, now))
-        return json(response, { authenticated: true })
+        return json(response, { authenticated: true, ...(short ? { target: link.target } : {}) })
       }
       if (endpoint.pathname === '/rpc' && request.method === 'POST') {
         if (!auth && !(web && request.headers['x-harness-web'] === '1' && request.headers.origin === record.url)) return json(response, { error: 'Unauthorized' }, 401)
@@ -235,6 +241,7 @@ export async function startServer(dataRoot: string, port = 0, onReady?: (record:
     await done
   } catch (error) {
     server.closeAllConnections(); if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()))
+    webAccess?.close()
     await runtime.close().catch(() => {})
     await removeOwnedFile(descriptorFile, instanceId); await removeOwnedFile(lockFile, instanceId)
     if (isErrno(error, 'EADDRINUSE')) throw new HarnessError('SERVICE_CONFLICT', 'The requested port belongs to another process')

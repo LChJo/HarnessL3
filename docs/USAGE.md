@@ -32,7 +32,7 @@ node <package-root>/scripts/v1/migrate-packed-storage.mjs --source <old-data-roo
 
 首次发现当前普通目录或Git工作区未登记，`TARGET_REQUIRED`及`error.details.onboarding`表示需要接入确认。agent应使用通用询问窗口展示路径和初始化影响；使用当前宿主/模式允许的原生询问工具并等待回答。同意后先创建缺失配置/登记，再由当前大模型读取项目、直接编写LikeC4对象/关系/证据与结构视图，报告阅读、建模和校验进度；完成覆盖核对后继续原任务。只有拒绝或取消才普通执行，本任务内不重问。已有授权复用，无回复不算同意。CLI的`nextAction:ask-user`与询问内容是给当前agent的指引，不自动初始化，也不在JSON进程内提问；不能因非零退出码直接跳过询问。
 
-本次上下文通过select/query/handoff实际返回且所需技能正文读取后，agent用`web open --no-open --task <task-id> --json`取得链接，在进度消息中显示一次“查看HarnessL3的输出”卡片，再继续用户工作；格式见[运行时skill](../agent-skills/harnessl3/SKILL.md)。卡片使用加粗标题、空白引用行和箭头链接，不包代码围栏；网址只用于链接目标，不另附裸地址、使用/选择说明或常规到期文案。卡片不表示用户工作完成，空选择同样处理，最终答复不重复。Web不可用时仍可继续CLI。
+本次上下文通过select/query/handoff实际返回且所需技能正文读取后，agent用`web open --no-open --task <task-id> --json`取得result.cardMarkdown，在进度消息中原样显示一次“查看HarnessL3的输出”卡片，再继续用户工作；格式见[运行时skill](../agent-skills/harnessl3/SKILL.md)。卡片使用加粗标题、空白引用行和箭头链接，不包代码围栏；网址只用于链接目标，不另附裸地址、使用/选择说明或常规到期文案。卡片不表示用户工作完成，空选择同样处理，最终答复不重复。Web不可用时仍可继续CLI。
 
 接口发现从`harnessl3 --help`开始；`harnessl3 task --help`列该组命令，`harnessl3 task select --help`给出具体用法、必需/可选参数、请求Schema/示例路径及返回含义。路径指向当前安装包，可用现有文件工具按需读取；嵌套字段由Schema及本地引用定义。帮助/版本仍为静态文本，即使带`--json`也不启动服务或返回业务封套。业务命令只返回当次实际数据，不重复附带完整接口手册。
 
@@ -334,4 +334,4 @@ harnessl3 serve stop --json
 
 普通命令和停止操作不会因单次健康检查失败被拦截。暂时连接失败会自动重连，服务已退出时自动恢复；仍不可用会返回可重试的BUSY。`serve status`可区分running、stopped、draining、unavailable和conflict，并给出具体原因。若写请求报响应丢失且`details.outcome`为`unknown`，先查看任务或原requestId的结果；需要重试时遵守对应命令的幂等约定，保留原requestId，避免重复写入。
 
-web open默认打开浏览器，--no-open只返回链接且opened:false。每条链接从生成时起有效24小时，可在本机反复打开。清除Cookie或换本机浏览器后，打开原始链接即可重新进入；页面加载后地址栏保留任务地址，复制给自己稍后使用时应保留原始链接。正常重启后仍可使用原始链接。若端口已被占用而服务改用新端口，或链接超期、来自旧版，请按原任务重新生成链接。service与login分别报告运行状态和链接期限。浏览器打开失败时error.details提供链接，CLI仍可使用。
+web open默认打开浏览器，--no-open返回本机短链接及可原样输出的cardMarkdown，opened:false。每条链接从生成时起有效24小时，可在本机反复打开。清除Cookie或换本机浏览器后，打开原始链接即可重新进入；页面加载后地址栏保留任务地址，复制给自己稍后使用时应保留原始链接。正常重启后仍可使用原始链接。若端口已被占用而服务改用新端口，或链接超期、属于旧的一次性登录格式，请按原任务重新生成链接。仍有效的24小时签名长链接兼容。service与login分别报告运行状态和链接期限。浏览器打开失败时error.details提供链接，CLI仍可使用。

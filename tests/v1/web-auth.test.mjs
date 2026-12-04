@@ -7,6 +7,27 @@ const target = { worktree: 'worktree-id', task: 'task-id', batch: 'batch-id' }
 const response = (value, status = 200) => new Response(JSON.stringify(value), { status })
 const authenticated = () => response({ authenticated: true })
 
+test('TC23 a short link resolves the recorded target before cleaning the URL', async t => {
+  const link = 'http://127.0.0.1:12345/#s=short-code'
+  const location = browser(t, link), requests = []
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    requests.push(JSON.parse(options.body))
+    return requests.length === 1 ? response({ authenticated: true, target }) : authenticated()
+  })
+  assert.deepEqual(await session(), target)
+  assert.deepEqual(requests, [{ s: 'short-code' }, {}])
+  assert.equal(new URL(location.href).hash, '')
+  assert.deepEqual(Object.fromEntries(new URL(location.href).searchParams), target)
+})
+
+test('TC23 an incomplete short-link target keeps the retry credential', async t => {
+  const link = 'http://127.0.0.1:12345/#s=short-code'
+  const location = browser(t, link)
+  t.mock.method(globalThis, 'fetch', async () => authenticated())
+  await assert.rejects(session(), { code: 'SIGN_IN_RETRY' })
+  assert.equal(location.href, link)
+})
+
 function browser(t, href = original) {
   const location = { href }
   for (const [name, value] of Object.entries({ location, history: { replaceState(_state, _title, url) { location.href = new URL(url, location.href).href } } })) {

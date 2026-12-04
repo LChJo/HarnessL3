@@ -160,22 +160,27 @@ export async function runCli(args: string[]): Promise<void> {
       if (request.operation === 'web open' && response.ok) {
         const target = { worktree: response.target?.worktreeId, task: flag(request, 'task') }
         const session = await fetch(record.url + '/browser-session', { method: 'POST',
-          headers: { authorization: 'Bearer ' + record.token, 'x-harness-protocol': '1', 'content-type': 'application/json' },
+          headers: { authorization: 'Bearer ' + record.token, 'x-harness-protocol': '1', 'x-harness-link-format': 'short-v1', 'content-type': 'application/json' },
           body: JSON.stringify(target), signal: cancellation.signal })
         if (!session.ok) throw new HarnessError('SERVICE_CONFLICT', 'Could not create a local browser session')
-        const { code, expiresAt, browserSessionTtlMs, oneTime } = await session.json() as { code: string; expiresAt: string; browserSessionTtlMs: number; oneTime: boolean }
+        const { code, format, expiresAt, browserSessionTtlMs, oneTime } = await session.json() as { code: string; format?: string; expiresAt: string; browserSessionTtlMs: number; oneTime: boolean }
         if (oneTime !== false || typeof code !== 'string' || typeof expiresAt !== 'string' || typeof browserSessionTtlMs !== 'number') {
           throw new HarnessError('SERVICE_CONFLICT', 'Restart the local service to create a 24-hour Web access link')
         }
-        const parameters = new URLSearchParams({ code })
-        if (target.worktree) parameters.set('worktree', target.worktree)
-        if (target.task) parameters.set('task', target.task)
+        if (format !== undefined && (format !== 'short-v1' || !/^[A-Za-z0-9_-]{22}$/.test(code))) {
+          throw new HarnessError('SERVICE_CONFLICT', 'The service returned an invalid short Web access link')
+        }
+        const parameters = new URLSearchParams(format === 'short-v1' ? { s: code } : { code })
+        if (format !== 'short-v1') {
+          if (target.worktree) parameters.set('worktree', target.worktree)
+          if (target.task) parameters.set('task', target.task)
+        }
         const url = record.url + '/#' + parameters
         const opened = !request.flags['no-open']
         if (opened) {
           try { await openBrowser(url, cancellation.signal) } catch { throw new HarnessError('BROWSER_OPEN_FAILED', 'Could not open a browser; copy the URL from details', { url }) }
         }
-        response.data = { kind: 'command-result', status: 'complete', operation: 'web open', result: { url, opened,
+        response.data = { kind: 'command-result', status: 'complete', operation: 'web open', result: { url, opened, cardMarkdown: `> **HarnessL3 · 本次输出**\n>\n> ↗ [查看HarnessL3的输出](${url})`,
           service: { instanceId: record.instanceId, ...serviceLifetime },
           login: { oneTime, expiresAt, browserSessionTtlMs },
         } }

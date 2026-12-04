@@ -107,11 +107,13 @@ export async function verifyInstallation(options = {}) {
       let url
       try { url = new URL(link.url) } catch { throw failure('SMOKE_MISMATCH', 'The isolated CLI returned an invalid Web link', { step: 'web open' }) }
       const parameters = new URLSearchParams(url.hash.slice(1))
-      requireCheck(link.opened === false && url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && parameters.get('task') === entry.taskId && parameters.get('worktree') === initialized.target.worktreeId && parameters.has('code'), 'web open')
+      requireCheck(link.opened === false && url.protocol === 'http:' && url.hostname === '127.0.0.1' && [...parameters.keys()].join() === 's' && /^[A-Za-z0-9_-]{22}$/.test(parameters.get('s')) && link.url.length <= 50 && link.cardMarkdown?.endsWith('(' + link.url + ')'), 'web open')
+      const login = await fetch(url.origin + '/session', { method: 'POST', headers: { origin: url.origin, 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(parameters)) })
+      requireCheck(login.ok && isDeepStrictEqual((await login.json()).target, { worktree: initialized.target.worktreeId, task: entry.taskId }), 'web link target')
       await run(['task', 'close', entry.taskId])
       const restored = (await run(['task', 'handoff', entry.taskId])).data
       requireCheck(restored.completeness === 'complete' && isDeepStrictEqual(packet(restored), { packet: selected.packet, skillPlan: selected.skillPlan, binding: selected.binding }), 'task handoff')
-      report.smoke = { status: 'passed', directory, cleanup: 'pending', checks: ['init-fixture', 'task-start', 'context-select', 'skill-read', 'signed-web-link', 'task-close', 'archive-handoff'] }
+      report.smoke = { status: 'passed', directory, cleanup: 'pending', checks: ['init-fixture', 'task-start', 'context-select', 'skill-read', 'short-web-link-target', 'task-close', 'archive-handoff'] }
     } catch (error) { problem = error; report.smoke.status = 'failed' }
     finally {
       try {

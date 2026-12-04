@@ -1,4 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { open } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { validateUuid } from '../cli/args.js'
 import { HarnessError } from '../core/errors.js'
@@ -40,6 +42,22 @@ export async function loadWebAccess(dataRoot: string) {
     throw new HarnessError('SERVICE_CONFLICT', 'The Web access metadata is invalid', { file })
   }
   const key = Buffer.from(state.key, 'hex')
+  const linkFile = path.join(dataRoot, 'web-links.sqlite')
+  for (const suffix of ['', '-journal', '-wal', '-shm']) await validateServiceFile(linkFile + suffix)
+  try { const handle = await open(linkFile, 'wx', 0o600); await handle.close() }
+  catch (error) { if (!isErrno(error, 'EEXIST')) throw error }
+  const db = new DatabaseSync(linkFile)
+  const shortKey = (origin: string, code: string) => createHmac('sha256', key).update(`harnessl3-short-v1:${origin}:${code}`).digest('hex')
+  try {
+    db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS links (key TEXT PRIMARY KEY, expires INTEGER NOT NULL, target TEXT NOT NULL); CREATE INDEX IF NOT EXISTS links_expiry ON links(expires)')
+    db.prepare('DELETE FROM links WHERE expires <= ?').run(Date.now())
+  } catch (error) { db.close(); throw error }
+  const sweep = setInterval(() => {
+    try { db.prepare('DELETE FROM links WHERE expires <= ?').run(Date.now()) }
+    catch { process.stderr.write('Web link expiry cleanup failed\n') }
+  }, 3600_000)
+  sweep.unref()
+  let closed = false
   type Credential = 'link' | 'cookie'
   const sign = (kind: Credential, origin: string, payload: string) => createHmac('sha256', key).update(`harnessl3-web-v1:${kind}:${origin}:${payload}`).digest()
   const encode = (kind: Credential, origin: string, value: Link | Cookie) => {
@@ -54,6 +72,12 @@ export async function loadWebAccess(dataRoot: string) {
     return JSON.parse(Buffer.from(match[1], 'base64url').toString('utf8')) as T
   }
   return {
+    close() {
+      if (closed) return
+      closed = true
+      clearInterval(sweep)
+      db.close()
+    },
     port: state.port,
     async rememberPort(port: number) {
       if (port !== state.port) await writeJson(file, { ...state, port })
@@ -62,6 +86,18 @@ export async function loadWebAccess(dataRoot: string) {
       const expires = Date.now() + WEB_LINK_TTL_MS
       return { code: encode('link', origin, { expires, target, nonce: randomBytes(16).toString('hex') }),
         oneTime: false, expiresAt: new Date(expires).toISOString(), browserSessionTtlMs: WEB_LINK_TTL_MS }
+    },
+    issueShort(origin: string, target: LinkTarget) {
+      const expires = Date.now() + WEB_LINK_TTL_MS
+      const code = randomBytes(16).toString('base64url')
+      db.prepare('INSERT INTO links(key, expires, target) VALUES (?, ?, ?)').run(shortKey(origin, code), expires, JSON.stringify(target))
+      return { code, format: 'short-v1', oneTime: false, expiresAt: new Date(expires).toISOString(), browserSessionTtlMs: WEB_LINK_TTL_MS }
+    },
+    verifyShort(origin: string, code: string) {
+      if (!/^[A-Za-z0-9_-]{22}$/.test(code)) return null
+      const row = db.prepare('SELECT expires, target FROM links WHERE key=?').get(shortKey(origin, code))
+      if (!row || typeof row.target !== 'string' || !Number.isSafeInteger(row.expires)) return null
+      return { expires: Number(row.expires), target: linkTarget(JSON.parse(row.target)) }
     },
     verifyLink: (origin: string, code: string) => decode<Link>('link', origin, code),
     cookieExpiry(origin: string, header: string | undefined) {

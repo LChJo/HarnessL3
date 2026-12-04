@@ -4,22 +4,22 @@
     {
       "id": "d6250000-0000-4000-8000-000000000001",
       "kind": "document",
-      "claim": "Baseline v0.60 requires explicit installation routing, full PATH/service/isolated lifecycle acceptance, and independent host loading and project onboarding. Earlier baseline decisions remain.",
+      "claim": "Baseline v0.62 requires durable short Web links, exact issued targets/deadlines and CLI-generated cards with legacy compatibility. Earlier decisions remain.",
       "location": {
         "path": "docs/PROJECT_BASELINE.md"
       },
-      "hash": "a6f32b7cb23c1c1c55df4e38ea2903f42041fc00f76cb17779221916faf07a06",
-      "observedAt": "2026-12-01T10:43:27.877Z"
+      "hash": "1edaeb6a30a92560b268dda133daf899c451cd26e84bbb8136991a19ac551160",
+      "observedAt": "2026-12-04T02:18:56.696Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000002",
       "kind": "source-code",
-      "claim": "The CLI binds signed Web links to the resolved worktree/task and returns the absolute link deadline, independently of the resident service lifetime.",
+      "claim": "CLI negotiates a short access link, retains old signed-format compatibility and generates cardMarkdown directly from the issued URL.",
       "location": {
         "path": "cli/main.ts"
       },
-      "hash": "69e95efa16bbc5995fa1cddae0664dfaa517c9d96dcf7792bd0d53c80c162203",
-      "observedAt": "2026-11-23T05:24:43.005Z"
+      "hash": "3128dd6d52391536403632b41046330c4dc41990519568d2d37fa0a19855734f",
+      "observedAt": "2026-12-04T02:18:56.696Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000003",
@@ -28,8 +28,8 @@
       "location": {
         "path": "service/main.ts"
       },
-      "hash": "904db278aa08d11d568360342f75b952b92eb99287a2db05a89e7b9f2c7c4f95",
-      "observedAt": "2026-11-25T18:53:32.833Z"
+      "hash": "a989b314a224b86106e919a42fa4748c53f45906bf9d3dba259451d9bad94c40",
+      "observedAt": "2026-12-04T02:18:56.696Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000004",
@@ -144,32 +144,32 @@
     {
       "id": "d6250000-0000-4000-8000-00000000000f",
       "kind": "source-code",
-      "claim": "Web groups project worktrees by actual branch and retains exact target identity, bounded archived target cache and independent freshness updates.",
+      "claim": "The source card reveals and highlights original nodes for returned bodies. Entity details link to evidence. Browsing retains task and worktree isolation.",
       "location": {
         "path": "web/main.tsx"
       },
-      "hash": "303093a4fbcab3c6a798ecd486aad65e1d86b73c4665cedf243fe2f9230a3d87",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "eb28f625756ad707b2473145891bea03eb8418855dc41f0d897f83c1e296e865",
+      "observedAt": "2026-12-04T02:18:56.697Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000010",
       "kind": "source-code",
-      "claim": "Web exchanges a reusable link against its original target, confirms the browser cookie before clearing the fragment, and preserves retriable links on interrupted requests or blocked cookies.",
+      "claim": "Web resolves short codes to the original target, confirms browser cookies before clearing fragments, and preserves retryable credentials. Legacy signed target handling remains compatible.",
       "location": {
         "path": "web/api.ts"
       },
-      "hash": "31c881f0699e2499aebb2573b2557ea46ea2825217b88112c0b79f008114210a",
-      "observedAt": "2026-11-23T05:24:43.005Z"
+      "hash": "5dfcabf181ab7594edc9cd22e1b2c4aa7760ad58d1ae4a3c6c90c804120d85a6",
+      "observedAt": "2026-12-04T02:18:56.697Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "Runtime entry prioritizes explicit install/update/installation verification, including existing CLI; known authorized work continues in the same turn with scoped waiting and concrete blockers.",
+      "claim": "The runtime skill prioritizes full installation and authorized continuity; it displays generated cardMarkdown verbatim with exact-url fallback for older CLI versions.",
       "location": {
         "path": "agent-skills/harnessl3/SKILL.md"
       },
-      "hash": "cb83431003b42743f89ad63ac4a1e7f3283c06b2d9fec82fc3c8d885d3aaaa86",
-      "observedAt": "2026-12-01T10:43:27.878Z"
+      "hash": "d5be4c59708944ea6d7f64cf795c85e9ddd50956e47776df3a11c0a4f121bcd2",
+      "observedAt": "2026-12-04T02:18:56.697Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000012",
@@ -224,22 +224,22 @@
     {
       "id": "d6250000-0000-4000-8000-000000000017",
       "kind": "document",
-      "claim": "Web documentation describes visible-history restoration beyond the first page, error fallback and non-current model snapshot labels.",
+      "claim": "Describes short links and legacy signed-link browser recovery along with source summaries, bounded disclosure and history.",
       "location": {
         "path": "web/README.md"
       },
-      "hash": "38ea02b1bfc6126b597d2470a90bc57df298d4561dbb834765ca8dbf1c7aa4b6",
-      "observedAt": "2026-11-23T05:24:43.005Z"
+      "hash": "ba8123d1333a391d7aea22583d47a668e2959ec6176a0fb8310915a53ec6658b",
+      "observedAt": "2026-12-04T02:18:56.697Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000018",
       "kind": "source-code",
-      "claim": "Layout counts every node of each omitted subtree with a temporary stack, keeps visible hit paths and synthetic body leaves out of overflow counts, and preserves bounded disclosure and input trees.",
+      "claim": "The source summary uses one canvas card without source child nodes or an output edge. Other branches retain bounded disclosure, overflow counts and returned parent body leaves.",
       "location": {
         "path": "web/canvas-model.ts"
       },
-      "hash": "1fa6f3fc0a24bcc5d7fec0b52a9af609d21c6d0489328f464d9e8da7341dabcd",
-      "observedAt": "2026-11-09T11:50:41.271Z"
+      "hash": "b685b0170cf2fcf7f77f93affd674c329ee0b51de7481f7b7d1dad706d21ca4a",
+      "observedAt": "2026-12-04T02:02:57.878Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000019",
@@ -284,12 +284,12 @@
     {
       "id": "e553d996-f21a-4af0-bc7c-eec02753f102",
       "kind": "document",
-      "claim": "v0.57 specifies packed SQLite raw bytes, content-defined blocks, per-worktree heads, delta tasks, current checkpoint, scoped audit and explicit lossless migration; legacy format remains a compatibility contract. Delta chains re-baseline every 32 operations; migration gates target space, layers the dry-run inventory and reports the 60-day window.",
+      "claim": "Specifies private data-root short-link authorization table, legacy key/port, existing transactional archive and current state, plus expiry cleanup.",
       "location": {
         "path": "docs/spec/storage.md"
       },
-      "hash": "e49a442a3a696f1b6780782a4891439f24f943b26065e58dc35bf291586687f5",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "bbc1862974803989bdd91edd57d13986ae27192e70dea2396a4b62e25a41a60a",
+      "observedAt": "2026-12-04T02:18:56.698Z"
     },
     {
       "id": "04fbf739-c340-4ea7-9b55-80a266ca4b00",
@@ -318,8 +318,8 @@
       "location": {
         "path": "cli/help.ts"
       },
-      "hash": "8e6099f082e74b5336f1f167fbcd48f0017898812011be968c07d9c356f69a4c",
-      "observedAt": "2026-11-25T18:53:32.847Z"
+      "hash": "9a9538c90b673f6631443eef7c1e189e8b94539a701abe395e139fded3d41755",
+      "observedAt": "2026-12-04T02:18:56.698Z"
     },
     {
       "id": "fd73b46e-52f4-4779-9daf-314249502ea4",
@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.60 actual clean-source local global installation and successful native three-platform CI for b8b92f9, deferred independent host trials, v0.59 native CI and prior validation/migration evidence.",
+      "claim": "Records v0.62 actual local Windows global update from the validated candidate, complete install and old handoff comparison, old and short link redemption, unchanged user library and earlier verification evidence.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "057f13f0baa51a09e6bd34df6580c1b24a08fbac227e2de89c6aafd93566c400",
-      "observedAt": "2026-12-01T11:40:10.001Z"
+      "hash": "63242fdd0cecfc9c20a85b28175876048f77a47bf77d8293eac16168531edec1",
+      "observedAt": "2026-12-04T02:26:17.267Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
@@ -398,8 +398,8 @@
       "location": {
         "path": "scripts/v1/package-smoke.mjs"
       },
-      "hash": "2dc739bd57fab37d70586eeba7d8378fb2ab79432916034424a89df56c7f1666",
-      "observedAt": "2026-12-01T10:43:27.879Z"
+      "hash": "23ff9195fdac0b2310fb6d8e946a4eee2301d5ab8a99eac933d1626821237568",
+      "observedAt": "2026-12-04T02:18:56.705Z"
     },
     {
       "id": "f3392c10-b6b2-4bfb-aa3a-e7860e44c55a",
@@ -434,12 +434,12 @@
     {
       "id": "d6360000-0000-4000-8000-000000000001",
       "kind": "source-code",
-      "claim": "Explicit verifier preserves basic package/service/history diagnosis and full mode verifies actual PATH version/help, same resident build/RPC and isolated task/context/skill/link/archive lifecycle; protected temporary roots are rejected, confirmed stopped successful fixture removed, failed fixture retained.",
+      "claim": "Full installed verification exchanges the issued short link with the actual isolated service and checks original target/card, alongside PATH, package and archive lifecycle.",
       "location": {
         "path": "scripts/verify-install.mjs"
       },
-      "hash": "4a971beb195d25406eea7d76bd527ab889dccf119fac8a4e91be02b9590d72a4",
-      "observedAt": "2026-12-01T10:43:27.880Z"
+      "hash": "2b379be0b7413d5f621bab153035d5f19dbc5df6d2066fe78cfb3d850ad89538",
+      "observedAt": "2026-12-04T02:18:56.705Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000002",
@@ -534,12 +534,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000b",
       "kind": "document",
-      "claim": "TC22/26/27 cover complete install routing, actual PATH and service identity, isolated lifecycle, wrong PATH and protected roots, separately from host loading/semantic onboarding. Prior TC28-35 remain.",
+      "claim": "TC23/26/27 cover short-code length, generated card, exact target exchange, expiry, restart, cleanup, legacy compatibility and full installation exchange.",
       "location": {
         "path": "docs/spec/acceptance.md"
       },
-      "hash": "adf63f3e61e03443ba36ab4856983e4af96958b71c019bbc0e2542bbc2cd0f0b",
-      "observedAt": "2026-12-01T10:43:27.880Z"
+      "hash": "5d528d68a6a480681d3cf63acb72125c34c6f90fafac5ac7b9b56addfe9bcbab",
+      "observedAt": "2026-12-04T02:18:56.705Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000c",
@@ -554,12 +554,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000d",
       "kind": "document",
-      "claim": "CLI contract requires full installation verification and original-shell commands, keeps basic/history diagnostics and no-user-project-init boundary, with previous routing and archive compatibility.",
+      "claim": "Defines web open url and cardMarkdown, short-link negotiation and signed-link compatibility alongside full install and independent operation contracts.",
       "location": {
         "path": "docs/spec/cli-contract.md"
       },
-      "hash": "3e12334fc2533e8dd5edf4e0f8059cac42a5621876eb235730980c79bcc2dac0",
-      "observedAt": "2026-12-01T10:43:27.880Z"
+      "hash": "8285073d7ae622b81a424d319f85dffd8dd5343140a9a1629e6994398259ba32",
+      "observedAt": "2026-12-04T02:18:56.706Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000e",
@@ -568,18 +568,18 @@
       "location": {
         "path": "docs/spec/product.md"
       },
-      "hash": "9b0b242991864f7f4099afc8fee23775e6d6f83918aa500a58cc9aa65d525c85",
-      "observedAt": "2026-12-01T10:43:27.882Z"
+      "hash": "dc5d8b5dcf1354163bf11017980cbb883550edc5c2f75331f5e59468cc68f3f1",
+      "observedAt": "2026-12-04T02:18:56.706Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000f",
       "kind": "document",
-      "claim": "Navigation includes v0.60 install acceptance, earlier v0.59 execution continuity, native CI and remaining host/long-soak/publication boundaries.",
+      "claim": "Routes v0.62 short links and generated output cards to public contracts, retains earlier baseline and verification scope.",
       "location": {
         "path": "docs/spec/README.md"
       },
-      "hash": "1488d8b3f930e3a9b539952845037177f3555e2f22be4db32238baa9101a33bd",
-      "observedAt": "2026-12-01T10:43:27.882Z"
+      "hash": "4953eb4e566bffdd48db0a3e5c10f1ada08a5d59e7083eaeab10c4c4747063a1",
+      "observedAt": "2026-12-04T02:18:56.706Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000010",
@@ -598,8 +598,8 @@
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "bee0fb1a71494a93ed401c15deccfa2f890a7e25623cf01397618569047ce4b4",
-      "observedAt": "2026-12-01T10:43:27.883Z"
+      "hash": "ca2ca30b258ac09b611140f2659c68e0cd15f96e75bf3063cbdf1a27aeb5d82a",
+      "observedAt": "2026-12-04T02:18:56.706Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000012",
@@ -614,22 +614,22 @@
     {
       "id": "da230000-0000-4000-8000-000000000001",
       "kind": "source-code",
-      "claim": "Client regressions check interrupted and malformed sign-in, delayed cookie confirmation, rejected credentials, missing cookies, cleaned URLs, exact targets and legacy HTTP 401 responses.",
+      "claim": "Tests short-link resolution and retry without target, legacy login recovery, cookie confirmation and cleaned URLs.",
       "location": {
         "path": "tests/v1/web-auth.test.mjs"
       },
-      "hash": "deb7a5b4f5e5c520547c962a46f1862f0819399014e6b3e046e25f91709bc4ae",
-      "observedAt": "2026-11-23T05:24:43.005Z"
+      "hash": "5af5db112c81e0dcdc1fd9de49bad04dbc1de5dd625c1740c771b304c2ee30a9",
+      "observedAt": "2026-12-04T02:18:56.706Z"
     },
     {
       "id": "da230000-0000-4000-8000-000000000002",
       "kind": "source-code",
-      "claim": "Isolated HTTP checks cover reuse after five minutes, staggered 24-hour deadlines, target and origin checks, data-root isolation, and restart continuity.",
+      "claim": "Isolated HTTP checks compare short and signed links across independent deadlines, target and origin rejection, data-root isolation, restart, batch identity and expired row cleanup.",
       "location": {
         "path": "tests/v1/web-session-service.test.mjs"
       },
-      "hash": "5f9283610d666604cf01a02934c744b64dd0bd7eb421cb13119ee7ce7868abc0",
-      "observedAt": "2026-11-23T05:24:43.005Z"
+      "hash": "0481ebce87551d43f76005d07c68230b8e9c5f77a7fc2ebabbce5f1916df803c",
+      "observedAt": "2026-12-04T02:18:56.706Z"
     },
     {
       "id": "da230000-0000-4000-8000-000000000003",
@@ -644,12 +644,12 @@
     {
       "id": "da230000-0000-4000-8000-000000000004",
       "kind": "document",
-      "claim": "Web specifies link issuance, target binding, repeated access, same-deadline cookies, restart, conflict and browser recovery.",
+      "claim": "Specifies short link negotiation, durable original target and expiry, exact card output, legacy authorization and recovery, as well as v0.61 source summary.",
       "location": {
         "path": "docs/spec/web.md"
       },
-      "hash": "b005d89fe67c4ecf523efb447473d500384e82230c3365dc70bea0d775fb9a02",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "f035c8ea136582ed014f926a043a6dc06440e9f4ffe7f9fdd4905aa71e02e107",
+      "observedAt": "2026-12-04T02:18:56.707Z"
     },
     {
       "id": "d6270000-0000-4000-8000-000000000001",
@@ -668,8 +668,8 @@
       "location": {
         "path": "docs/USAGE.md"
       },
-      "hash": "faf2d55107a096fee1ad192ce5988cca8e04de16016dc6c154a502462c771a6a",
-      "observedAt": "2026-12-01T07:15:44.416Z"
+      "hash": "93730562b6f838a8aff5c2c64409a9f50816c6233808ab8bc5063c55022fdbdc",
+      "observedAt": "2026-12-04T02:18:56.707Z"
     },
     {
       "id": "d6270000-0000-4000-8000-000000000003",
@@ -678,8 +678,8 @@
       "location": {
         "path": "tests/v1/first-use.test.mjs"
       },
-      "hash": "6b891c5357b498879033f9122150af508268130e2c756edde576e1ec09043334",
-      "observedAt": "2026-11-23T05:24:43.005Z"
+      "hash": "d0b8c960570a8dfbd83b51d7b931ebd2593552ab21dc5606ef4eba3f46d48f3a",
+      "observedAt": "2026-12-04T02:18:56.707Z"
     },
     {
       "id": "bf342397-819c-4a86-8c9c-1b9686af9b17",
@@ -768,28 +768,28 @@
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "bee0fb1a71494a93ed401c15deccfa2f890a7e25623cf01397618569047ce4b4",
-      "observedAt": "2026-12-01T10:43:27.883Z"
+      "hash": "ca2ca30b258ac09b611140f2659c68e0cd15f96e75bf3063cbdf1a27aeb5d82a",
+      "observedAt": "2026-12-04T02:18:56.707Z"
     },
     {
       "id": "c5cfe9cf-9cd7-47e0-9b89-7942dff8db74",
       "kind": "source-code",
-      "claim": "Projection checks cover nested object/group counts, disjoint hit/overflow ranges, unchanged trees, bounded rendering and skill method counts independent of attachments.",
+      "claim": "Projection tests check source summaries for empty, homogeneous and mixed returned bodies, exact entity deduplication, relationship reference exclusion and no duplicated source canvas paths.",
       "location": {
         "path": "tests/v1/web-projection.test.mjs"
       },
-      "hash": "c69aae030b9bbb0e48a26b21f0f58e4b013181be7a0184e83a24e6896004c105",
-      "observedAt": "2026-11-09T11:52:04.944Z"
+      "hash": "7ea4a0a950653e95f0498f48d58a6a16cf34f970a5832474e0e733c39804ae0d",
+      "observedAt": "2026-12-04T02:02:57.904Z"
     },
     {
       "id": "16d54795-21a7-4696-9169-3a92cc0e40b5",
       "kind": "source-code",
-      "claim": "Isolated browser probe compares complete hidden-context counts with directory/filter totals, checks pagination/search and skill counts, and compares native task records before/after browsing.",
+      "claim": "An isolated empty-packet browser probe checks bounded overflow counts, an independently browsable full source directory, pagination and unchanged task records.",
       "location": {
         "path": "scripts/v1/web-overflow-counts-smoke.mjs"
       },
-      "hash": "3ea547ff9fc08d2a3bb915d69d076cbca9b8e276178d3fab1efd7958a6fa55b0",
-      "observedAt": "2026-11-09T11:50:41.271Z"
+      "hash": "46eb7c8cb61191c0ba7aa6913101189cd0b5b927d842ce933dfe44e8e7b49515",
+      "observedAt": "2026-12-04T02:02:57.904Z"
     },
     {
       "id": "4b7bd625-f0d0-4cab-b25c-415b29b9b6f0",
@@ -1244,12 +1244,12 @@
     {
       "id": "99c891dd-28b7-4f76-83e9-4709a6f6fc31",
       "kind": "source-code",
-      "claim": "Browser gates exercise cross-project selection, immediate archived output while refresh is held, stale target rejection and unchanged historical/retention behavior.",
+      "claim": "An isolated browser checks source counts, original node highlighting, evidence navigation, legacy and fixed batch scope alongside historical retention and project switching.",
       "location": {
         "path": "web/verify-fixture.mjs"
       },
-      "hash": "d2b55457816ef6255496c18d8c0b31de84ef903154a539d1cf612e19b612a0e7",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "1199783bea81735815ee7cec5aa33642cdcb8213a721ecac9280eed5dec24938",
+      "observedAt": "2026-12-04T02:02:57.916Z"
     },
     {
       "id": "b34c74e1-cdf9-44c7-8faa-206148cf3c0e",
@@ -1324,12 +1324,12 @@
     {
       "id": "fa0b94b7-6a85-464d-980a-79b8a1ec8598",
       "kind": "source-code",
-      "claim": "Web access uses a data-root-private key, origin-specific signatures and absolute issuance-based deadlines. The preferred port and key are written atomically under the startup lock.",
+      "claim": "A private transactional SQLite table retains origin/key-bound short-code digests, signed target scope and absolute issuance expiry. Expired rows are cleaned at startup and hourly; legacy signatures and cookies remain valid.",
       "location": {
         "path": "service/web-access.ts"
       },
-      "hash": "ac89da706e38c9dac7a916e3123e5fe40414875866ba2e2bf7a056ee99556224",
-      "observedAt": "2026-11-23T05:24:43.005Z"
+      "hash": "37899519020b4e95b6912291332cd8dd69bd89d7c8ba7a99ef92581f066a00a2",
+      "observedAt": "2026-12-04T02:18:56.707Z"
     },
     {
       "id": "7fae5745-19e5-4a97-bc55-6512138ddf54",

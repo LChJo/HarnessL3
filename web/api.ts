@@ -23,10 +23,13 @@ async function json(response: Response): Promise<unknown> {
 }
 type AccessTarget = { worktree?: string; task?: string; batch?: string }
 
-async function authenticate(input: AccessTarget & { code?: string } = {}): Promise<void> {
+async function authenticate(input: AccessTarget & { code?: string; s?: string } = {}): Promise<{ authenticated: boolean; target?: AccessTarget }> {
   try {
-    const result = await json(await fetch('/session', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Harness-Web': '1' }, body: JSON.stringify(input) })) as { authenticated?: boolean } | null
+    const result = await json(await fetch('/session', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Harness-Web': '1' }, body: JSON.stringify(input) })) as { authenticated: boolean; target?: AccessTarget } | null
     if (result?.authenticated !== true) throw new Error('Invalid sign-in response')
+    if (input.s !== undefined && (!result.target || typeof result.target !== 'object' || Array.isArray(result.target) ||
+      Object.entries(result.target).some(([name, value]) => !['worktree', 'task', 'batch'].includes(name) || typeof value !== 'string'))) throw new Error('Invalid short-link target')
+    return result
   } catch (error) {
     if (error instanceof ApiError && error.code === 'AUTH_REQUIRED') throw error
     throw new ApiError('SIGN_IN_RETRY', '暂时无法完成登录，请重试。')
@@ -36,6 +39,7 @@ export async function session(): Promise<AccessTarget> {
   const url = new URL(location.href)
   const hash = new URLSearchParams(url.hash.slice(1))
   const code = hash.get('code')
+  const short = hash.get('s')
   const target: AccessTarget = {}
   for (const name of ['worktree', 'task', 'batch'] as const) {
     const signed = hash.get(name)
@@ -45,8 +49,14 @@ export async function session(): Promise<AccessTarget> {
   }
   const clearCode = () => { url.hash = ''; history.replaceState(null, '', url.pathname + url.search) }
   try {
-    await authenticate(code ? { code, ...target } : {})
-    if (code) {
+    const authorization = await authenticate(short !== null ? { s: short, ...(code !== null ? { code } : {}), ...target } : code !== null ? { code, ...target } : {})
+    if (short !== null) {
+      Object.assign(target, authorization.target)
+      for (const name of ['worktree', 'task', 'batch'] as const) {
+        if (target[name]) url.searchParams.set(name, target[name]!)
+      }
+    }
+    if (code !== null || short !== null) {
       try { await authenticate() }
       catch (error) {
         if (error instanceof ApiError && error.code === 'AUTH_REQUIRED') throw new ApiError('AUTH_REQUIRED', '登录会话未能保存，请允许此站点使用 Cookie 后重试。', { reason: 'cookie-not-retained' })

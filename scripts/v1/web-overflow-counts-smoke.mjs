@@ -31,7 +31,7 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-view-ready="true"]') && !document.querySelector('.view-loading'))
   const fit = () => page.getByRole('button', { name: '概览全部内容', exact: true }).click()
   const counts = {}
-  for (const category of ['objects', 'relations', 'sources', 'evidence']) {
+  for (const category of ['objects', 'relations', 'evidence']) {
     await page.locator(`[data-category-root="${category}"] .map-main`).click()
     await fit()
     const overflow = page.locator(`[data-node-overflow="category:${category}"]`)
@@ -53,7 +53,18 @@ try {
     }
     await page.getByRole('button', { name: '返回画布', exact: true }).click()
   }
-  assert.equal(await page.locator('[data-node-id],[data-node-overflow]').count(), 9, 'Only five categories and four overflows are rendered')
+  const summary = page.getByRole('region', { name: '来源摘要' })
+  assert.ok((await summary.textContent()).includes('尚无已返回正文'))
+  await summary.getByRole('button', { name: '查看来源目录' }).click()
+  const sourceDirectory = page.getByTestId('node-directory')
+  await sourceDirectory.waitFor()
+  counts.sourceDirectory = parseInt(await sourceDirectory.locator('.directory-total').innerText(), 10)
+  assert.ok(counts.sourceDirectory > addedObjects)
+  await sourceDirectory.getByRole('combobox', { name: '筛选命中状态' }).selectOption('miss')
+  assert.equal((await sourceDirectory.locator('.directory-results').innerText()).trim(), `${counts.sourceDirectory} 项结果`)
+  await page.getByRole('button', { name: '返回画布', exact: true }).click()
+  const canvasNodes = await page.locator('[data-node-id],[data-node-overflow]').count()
+  assert.equal(canvasNodes, 8, 'Only five categories and three overflows are rendered')
   await fit()
   await page.screenshot({ path: reportRoot + '/canvas.png' })
   await page.locator('[data-skill-selector]').click()
@@ -75,7 +86,7 @@ try {
   assert.deepEqual(after, before, 'Counting and browsing must leave native task/history bytes unchanged')
   assert.ok(!mutations.some(operation => ['context query', 'task select', 'task read'].includes(operation)))
   assert.deepEqual(errors, [])
-  const report = { platform: process.platform, browser: browser.version(), fixture: 'synthetic nested render payload on isolated native service', counts, hubCount, folderCount, canvasNodes: 9, directoryCountsMatch: true, paged: true, nestedSearch: true, mobile: true, taskUnchanged: true, pageErrors: errors }
+  const report = { platform: process.platform, browser: browser.version(), fixture: 'synthetic nested render payload on isolated native service', counts, hubCount, folderCount, canvasNodes, directoryCountsMatch: true, paged: true, nestedSearch: true, mobile: true, taskUnchanged: true, pageErrors: errors }
   await writeFile(reportRoot + '/browser.json', JSON.stringify(report, null, 2) + '\n')
   console.log(JSON.stringify(report))
 } finally { await browser?.close(); await fixture.stop() }

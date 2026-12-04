@@ -2,10 +2,33 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { layoutMindmap } from '../../web/canvas-model.ts'
 import { layoutSkills } from '../../web/skill-layout.ts'
+import { projectContext } from '../../web/context-map.ts'
 
 const item = (id, hit = false, children = []) => ({ id, title: id, brief: '', category: 'objects', kind: 'object', children, hit, hits: hit ? 1 : 0, state: hit ? 'returned' : 'available', relatedIds: [], fields: {} })
 const bounds = { input: { x: 0, y: 100, width: 230, height: 224 }, contextFrame: { x: 310, y: 0, width: 320, height: 600 }, contextOutput: { x: 800, y: 100, width: 240, height: 212 } }
 const skill = (id, group = 'quality') => ({ id, group, name: id, description: id, contentHash: 'a'.repeat(64), files: [{ path: 'SKILL.md', hash: 'b'.repeat(64), bytes: 20, encoding: 'utf8' }], related: [], diagnostics: [] })
+
+test('TC21 source summary counts distinct returned bodies and has no duplicate canvas branches', () => {
+  const entity = (id, source, extra = {}) => ({ id, title: id, locator: id, source, entityType: 'object', parentId: null, evidenceIds: [], ...extra })
+  const objects = ['doc', 'timer', 'bundle'].map(id => entity(id, 'fact'))
+  const relation = entity('calls', 'inference', { entityType: 'relation', sourceId: 'timer', targetId: 'doc' })
+  const model = { entities: [...objects, relation, entity('unread', 'human')], evidence: [], revision: 'test' }
+  function summary(returned) {
+    const task = { packet: { contexts: returned.map(entity => ({ entity, evidenceIds: [], relationships: [relation] })), evidence: [] }, batches: [], initialDirectory: { items: [] }, binding: { modelRevision: 'test', mode: 'snapshot', sourceVersion: {} } }
+    const roots = projectContext(model, task)
+    const sources = roots.find(root => root.category === 'sources')
+    const layout = layoutMindmap(roots, [sources.id, 'sources:fact'])
+    assert.deepEqual(layout.nodes.filter(node => node.category === 'sources').map(node => node.id), [sources.id])
+    assert.ok(!layout.edges.some(edge => edge.kind === 'output' && edge.source === sources.id))
+    return sources.sourceSummary
+  }
+  assert.deepEqual(summary([]), [])
+  assert.deepEqual(summary([...objects, objects[0]]), [{ label: '事实声明', nodeIds: ['object:doc', 'object:timer', 'object:bundle'] }])
+  assert.deepEqual(summary([objects[0], objects[1], relation]), [
+    { label: '事实声明', nodeIds: ['object:doc', 'object:timer'] },
+    { label: '推断', nodeIds: ['relation:calls'] },
+  ])
+})
 
 test('TC21 expanded context keeps hit paths and one overflow instead of thousands of unmatched siblings', () => {
   const children = Array.from({ length: 10000 }, (_, i) => item('node:' + i, i === 17))
@@ -34,14 +57,13 @@ test('TC21 each overflow counts the complete omitted subtree, not its immediate 
   const roots = [
     { ...item('category:objects', false, [item('app', false, [item('module', false, [item('leaf-a'), item('leaf-b')])])]), kind: 'category' },
     { ...item('category:relations', false, [item('relation-group', false, [item('relation-a'), item('relation-b')])]), category: 'relations', kind: 'category' },
-    { ...item('category:sources', false, [item('source-group', false, [item('owner-group', false, [item('fact-a'), item('fact-b')])])]), category: 'sources', kind: 'category' },
     { ...item('category:evidence', false, [item('code-group', false, [item('code-a'), item('code-b')]), item('document-group', false, [item('document-a')])]), category: 'evidence', kind: 'category' },
   ]
   const before = structuredClone(roots)
   const layout = layoutMindmap(roots, roots.map(root => root.id))
-  assert.deepEqual(layout.nodes.filter(node => node.kind === 'overflow').map(node => node.hiddenCount), [4, 3, 4, 5])
-  assert.deepEqual(layout.nodes.filter(node => node.kind === 'overflow').map(node => node.brief), ['其余 4 项', '其余 3 项', '其余 4 项', '其余 5 项'])
-  assert.equal(layout.nodes.length, 8, 'Counting the directory must not materialize omitted canvas nodes')
+  assert.deepEqual(layout.nodes.filter(node => node.kind === 'overflow').map(node => node.hiddenCount), [4, 3, 5])
+  assert.deepEqual(layout.nodes.filter(node => node.kind === 'overflow').map(node => node.brief), ['其余 4 项', '其余 3 项', '其余 5 项'])
+  assert.equal(layout.nodes.length, 6, 'Counting the directory must not materialize omitted canvas nodes')
   assert.deepEqual(roots, before, 'Counts are a view projection, not a change to archived facts')
 })
 

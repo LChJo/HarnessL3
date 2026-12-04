@@ -2,13 +2,17 @@
 
 The approved Slate canvas is preserved here. `src/` remains the frozen prototype reference.
 
+## Source summary
+
+The source card groups returned object and relation bodies by their recorded declaration. Selecting a group reveals the matching original nodes. The directory button opens the archived source hierarchy. Evidence links in an entity’s details open the referenced record.
+
 ## Remaining-item counts
 
-The context overflow label counts every directory node covered by the omitted branches, including their roots and descendants. It excludes visible hit paths and generated body leaves; canvas disclosure remains bounded. Skill overflow labels continue to count unselected methods across their actual folders, excluding folder and attachment counts. `node scripts/v1/web-overflow-counts-smoke.mjs` checks nested objects and grouped relations/sources/evidence against directory totals, pagination/search, skill counts and unchanged native task records using a synthetic render payload on an isolated service. Reports and inspected screenshots go to `.harness-local/validation/overflow-counts/`.
+The context overflow label counts every directory node covered by the omitted branches, including their roots and descendants. It excludes visible hit paths and generated body leaves; canvas disclosure remains bounded. Skill overflow labels continue to count unselected methods across their actual folders, excluding folder and attachment counts. `node scripts/v1/web-overflow-counts-smoke.mjs` checks nested objects and grouped relations/evidence against directory totals and checks the separately accessible full source directory, pagination/search, skill counts and unchanged native task records using a synthetic render payload on an isolated service. Reports and inspected screenshots go to `.harness-local/validation/overflow-counts/`.
 
 ## Sign-in recovery
 
-The original local link grants access for 24 hours from issuance. Each signed link binds the initial worktree, task and optional batch. The same link can be used in a fresh browser context or after a normal service restart. The browser confirms its cookie before removing the fragment. Temporary failures and blocked cookies retain the original link for retry, while a rejected credential is removed with the target preserved. A fresh fragment triggers authentication. Reopening the same link keeps its deadline, and a newer link can establish a newer browser authorization.
+The original local link grants access for 24 hours from issuance. New links use a 22-character short code resolved by the resident service to the original worktree, task and optional batch. Signed links issued by prior versions remain valid until expiry. The same link can be used in a fresh browser context or after a normal service restart. The browser confirms its cookie before removing the fragment. Temporary failures and blocked cookies retain the original link for retry, while rejected credentials are removed. Signed links retain their explicit target; unknown short codes have no recoverable target. A fresh fragment triggers authentication. Reopening the same link keeps its deadline, and a newer link can establish a newer browser authorization.
 
 `node --test tests/v1/web-auth.test.mjs tests/v1/web-session-service.test.mjs` covers client failures and isolated HTTP authentication with two independent simulated deadlines. `node scripts/v1/web-login-recovery-smoke.mjs` checks interrupted requests and recovery using the same link after enabling cookies. `node scripts/v1/web-hit-session-smoke.mjs` exercises a real browser context, service restart and unchanged task records. Results are recorded in the [implementation status](../docs/implementation/STATUS.md).
 
@@ -26,7 +30,7 @@ Windows validation: `node --test tests/v1/web-projection.test.mjs tests/v1/web-s
 
 Entry: `index.html` and `main.tsx`. Runtime data comes from cookie-authenticated `/view`, `/rpc`, and worktree-scoped `/events`; no source-project path or task is hard-coded.
 
-Browser gate: `node web/verify-browser.mjs <isolated-service-url[#code=...]>`. It checks five collapsed categories, closed Skill Hub, selected folder disclosure or an unmatched-directory overflow, camera controls, and zero retrieval RPCs during browsing. The initial behavioral RED was recorded against the frozen prototype before the formal entry was available.
+Browser gate: `node web/verify-browser.mjs <isolated-service-url[#s=...]>`. It checks five collapsed categories, closed Skill Hub, selected folder disclosure or an unmatched-directory overflow, camera controls, and zero retrieval RPCs during browsing. The initial behavioral RED was recorded against the frozen prototype before the formal entry was available.
 
 For the root-created `harnessl3-browser-*` fixture only:
 
