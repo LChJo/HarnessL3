@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified.",
+      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified. Native GitHub run 47992741143 for 7aca6a4 completed successfully on Windows, Ubuntu and macOS, 472 tests each with zero failures; three native validation artifacts.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "f9f494491152ba89469f0298058019637c910e712b4642dba1f325a626c25bda",
-      "observedAt": "2026-12-08T05:13:51.010Z"
+      "hash": "2c11dd26970199a550b66e1d7a616d1695defa1eff41a24b170aa63ece469482",
+      "observedAt": "2026-12-08T05:31:52.388Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
