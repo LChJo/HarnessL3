@@ -4,22 +4,22 @@
     {
       "id": "d6250000-0000-4000-8000-000000000001",
       "kind": "document",
-      "claim": "Baseline v0.62 requires durable short Web links, exact issued targets/deadlines and CLI-generated cards with legacy compatibility. Earlier decisions remain.",
+      "claim": "Baseline v0.62 requires durable short Web links, exact issued targets/deadlines and CLI-generated cards with legacy compatibility. Earlier decisions remain. v0.63 separates bounded control delivery from complete state and history.",
       "location": {
         "path": "docs/PROJECT_BASELINE.md"
       },
-      "hash": "1edaeb6a30a92560b268dda133daf899c451cd26e84bbb8136991a19ac551160",
-      "observedAt": "2026-12-04T02:18:56.696Z"
+      "hash": "6581e5f6edb1720c807eb384b96e510140f8dc444251118a94a4a6f5df479e3f",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000002",
       "kind": "source-code",
-      "claim": "CLI negotiates a short access link, retains old signed-format compatibility and generates cardMarkdown directly from the issued URL.",
+      "claim": "CLI negotiates a short access link, retains old signed-format compatibility and generates cardMarkdown directly from the issued URL. CLI applies an opt-out bounded presentation after receiving the original response, with local receipt recovery before RPC.",
       "location": {
         "path": "cli/main.ts"
       },
-      "hash": "3128dd6d52391536403632b41046330c4dc41990519568d2d37fa0a19855734f",
-      "observedAt": "2026-12-04T02:18:56.696Z"
+      "hash": "fd4207b6356c7557173ac24057d898bb1b855e6fd8b7427712199429e4cd71d0",
+      "observedAt": "2026-12-08T04:27:16.087Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000003",
@@ -164,12 +164,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "The runtime skill prioritizes full installation and authorized continuity; it displays generated cardMarkdown verbatim with exact-url fallback for older CLI versions.",
+      "claim": "The runtime skill prioritizes full installation and authorized continuity; it displays generated cardMarkdown verbatim with exact-url fallback for older CLI versions. Projected previews cannot stand in for complete proof scope.",
       "location": {
         "path": "agent-skills/harnessl3/SKILL.md"
       },
-      "hash": "d5be4c59708944ea6d7f64cf795c85e9ddd50956e47776df3a11c0a4f121bcd2",
-      "observedAt": "2026-12-04T02:18:56.697Z"
+      "hash": "993cfc06fc4a7ea3f6fc0e7d9acf90c06200439cbbf07634407688b8982129b1",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000012",
@@ -284,12 +284,12 @@
     {
       "id": "e553d996-f21a-4af0-bc7c-eec02753f102",
       "kind": "document",
-      "claim": "Specifies private data-root short-link authorization table, legacy key/port, existing transactional archive and current state, plus expiry cleanup.",
+      "claim": "Specifies private data-root short-link authorization table, legacy key/port, existing transactional archive and current state, plus expiry cleanup. CLI receipt delivery cache is bounded and distinct from authority/history.",
       "location": {
         "path": "docs/spec/storage.md"
       },
-      "hash": "bbc1862974803989bdd91edd57d13986ae27192e70dea2396a4b62e25a41a60a",
-      "observedAt": "2026-12-04T02:18:56.698Z"
+      "hash": "eb125862c53582348f57d74e58a23a750c57c45cd957e5e61c93a6bcda333140",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "04fbf739-c340-4ea7-9b55-80a266ca4b00",
@@ -304,22 +304,22 @@
     {
       "id": "7f0df0da-7a72-47aa-8953-343a7927cb24",
       "kind": "document",
-      "claim": "Runtime reference defines authorized continuation, real blocker reporting, scoped decisions, approval boundaries, method adoption and exact historical recovery.",
+      "claim": "Runtime reference defines authorized continuation, real blocker reporting, scoped decisions, approval boundaries, method adoption and exact historical recovery. Recover only missing receipt fields by original ID and hash; distinguish cache loss from non-execution.",
       "location": {
         "path": "agent-skills/harnessl3/references/runtime.md"
       },
-      "hash": "cdda538f1baee30c269ef03071109e520135078d0751d95f606c1291a15f6039",
-      "observedAt": "2026-12-01T07:15:44.415Z"
+      "hash": "4df33404315fadead28745c50194a9c9a66dbedb444bde82a1b3e4e7d6c5fb43",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "2f63b728-1e83-4ac8-aff3-bd766333ee5e",
       "kind": "source-code",
-      "claim": "Static help documents new independent archive audit and runtime diagnostics alongside existing compact and original receipt recovery.",
+      "claim": "Static help documents new independent archive audit and runtime diagnostics alongside existing compact and original receipt recovery. Help describes bounded projections, hash recovery and explicit full output.",
       "location": {
         "path": "cli/help.ts"
       },
-      "hash": "9a9538c90b673f6631443eef7c1e189e8b94539a701abe395e139fded3d41755",
-      "observedAt": "2026-12-04T02:18:56.698Z"
+      "hash": "c2b4203fbb0a96e39d16532918328b885db0b1f6232acf2cf79e9b293736ee7f",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "fd73b46e-52f4-4779-9daf-314249502ea4",
@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence.",
+      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "003bbf154b846aea308bf31952926c006ec27a9b52aa272f40e71ba5d99239cb",
-      "observedAt": "2026-12-04T06:49:23.036Z"
+      "hash": "baf0c32721e4b02b75691f8216ec6c17f08de150c29af57d0711d35afcd642bf",
+      "observedAt": "2026-12-08T04:51:00.357Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
@@ -398,8 +398,8 @@
       "location": {
         "path": "scripts/v1/package-smoke.mjs"
       },
-      "hash": "23ff9195fdac0b2310fb6d8e946a4eee2301d5ab8a99eac933d1626821237568",
-      "observedAt": "2026-12-04T02:18:56.705Z"
+      "hash": "61c58a7502bb6fa4134c2141610881c5ecbcd8154233da021043b83167e27a84",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "f3392c10-b6b2-4bfb-aa3a-e7860e44c55a",
@@ -534,12 +534,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000b",
       "kind": "document",
-      "claim": "TC23/26/27 cover short-code length, generated card, exact target exchange, expiry, restart, cleanup, legacy compatibility and full installation exchange.",
+      "claim": "TC23/26/27 cover short-code length, generated card, exact target exchange, expiry, restart, cleanup, legacy compatibility and full installation exchange. TC07/08/22/23/27 include large receipt and exact cached recovery acceptance.",
       "location": {
         "path": "docs/spec/acceptance.md"
       },
-      "hash": "5d528d68a6a480681d3cf63acb72125c34c6f90fafac5ac7b9b56addfe9bcbab",
-      "observedAt": "2026-12-04T02:18:56.705Z"
+      "hash": "724ba836e825cdc9aedbcb7ac63557821039f0381baf4fcc9e7af549e0903de6",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000c",
@@ -554,12 +554,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000d",
       "kind": "document",
-      "claim": "Defines web open url and cardMarkdown, short-link negotiation and signed-link compatibility alongside full install and independent operation contracts.",
+      "claim": "Defines web open url and cardMarkdown, short-link negotiation and signed-link compatibility alongside full install and independent operation contracts. v0.63 specifies byte budgets, full and paged recovery and preservation of complete proof/CAS.",
       "location": {
         "path": "docs/spec/cli-contract.md"
       },
-      "hash": "8285073d7ae622b81a424d319f85dffd8dd5343140a9a1629e6994398259ba32",
-      "observedAt": "2026-12-04T02:18:56.706Z"
+      "hash": "f2d58fe373f65ec85033feb8605b8b7ebe74a3cc4732906f9328bc2718332ac7",
+      "observedAt": "2026-12-08T04:27:16.087Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000e",
@@ -574,12 +574,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000f",
       "kind": "document",
-      "claim": "Routes v0.62 short links and generated output cards to public contracts, retains earlier baseline and verification scope.",
+      "claim": "Routes v0.62 short links and generated output cards to public contracts, retains earlier baseline and verification scope. v0.63 links the current bounded receipt contract.",
       "location": {
         "path": "docs/spec/README.md"
       },
-      "hash": "4953eb4e566bffdd48db0a3e5c10f1ada08a5d59e7083eaeab10c4c4747063a1",
-      "observedAt": "2026-12-04T02:18:56.706Z"
+      "hash": "dbc86a054afe0349c81ae038ce1338d054eed8519582596f1cec51126be5a354",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000010",
@@ -594,12 +594,12 @@
     {
       "id": "d6360000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints.",
+      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints. v0.63 requires explicit original receipt recovery for missing scope and preserves strict proof/CAS.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "ca2ca30b258ac09b611140f2659c68e0cd15f96e75bf3063cbdf1a27aeb5d82a",
-      "observedAt": "2026-12-04T02:18:56.706Z"
+      "hash": "3f7f82ebf11030d750592b85892774f3e95036f660fe275f17b24a39d2616234",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000012",
@@ -664,12 +664,12 @@
     {
       "id": "d6270000-0000-4000-8000-000000000002",
       "kind": "document",
-      "claim": "Usage guide explains explicit implementation approval, same-turn continuation, partial waiting, actual checks and separate host/setup permissions, alongside existing CLI workflows.",
+      "claim": "Usage guide explains explicit implementation approval, same-turn continuation, partial waiting, actual checks and separate host/setup permissions, alongside existing CLI workflows. Usage explains original receipt paging and explicit full output.",
       "location": {
         "path": "docs/USAGE.md"
       },
-      "hash": "93730562b6f838a8aff5c2c64409a9f50816c6233808ab8bc5063c55022fdbdc",
-      "observedAt": "2026-12-04T02:18:56.707Z"
+      "hash": "09351748bcd70a268fc9d697fbe327ab7087d70b2381b51f2cccbd5603ab9b68",
+      "observedAt": "2026-12-08T04:27:16.087Z"
     },
     {
       "id": "d6270000-0000-4000-8000-000000000003",
@@ -764,12 +764,12 @@
     {
       "id": "d6370000-0000-4000-8000-000000000005",
       "kind": "document",
-      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints.",
+      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints. v0.63 requires explicit original receipt recovery for missing scope and preserves strict proof/CAS.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "ca2ca30b258ac09b611140f2659c68e0cd15f96e75bf3063cbdf1a27aeb5d82a",
-      "observedAt": "2026-12-04T02:18:56.707Z"
+      "hash": "3f7f82ebf11030d750592b85892774f3e95036f660fe275f17b24a39d2616234",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "c5cfe9cf-9cd7-47e0-9b89-7942dff8db74",
@@ -1018,8 +1018,8 @@
       "location": {
         "path": "tests/v1/agent-flow.test.mjs"
       },
-      "hash": "baacc7719a4f5147bea9047133b73e676d687c4b51181d35810385bb53ee13a0",
-      "observedAt": "2026-11-21T17:31:31.598Z"
+      "hash": "025b030ac7c2cfde2833c54837322dfeba8b67615eaf1fdaea17029f339384ce",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "4eeb09b0-6fc6-4ef1-b5bd-6dcec624f049",
@@ -1028,8 +1028,8 @@
       "location": {
         "path": "tests/v1/request-recovery.test.mjs"
       },
-      "hash": "6fc7aa2da3c904b62d407e472dac4921d1164d2e08a37371704cb3a43edb18bc",
-      "observedAt": "2026-11-10T14:27:25.197Z"
+      "hash": "da3ddf15cfc4625e758525414cec96ad4859794ea4a0ae0178d25a4c7103a6bd",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "580a91f2-72da-4c49-938c-ef31d15863f5",
@@ -1074,12 +1074,12 @@
     {
       "id": "9d99fef9-ad18-475c-b541-12a01049e49c",
       "kind": "source-code",
-      "claim": "CLI recognizes archive audit and runtime diagnostics without relaxing existing input, target, idempotence or identity guards.",
+      "claim": "CLI recognizes archive audit and runtime diagnostics without relaxing existing input, target, idempotence or identity guards. CLI accepts display-only --full and hash-bound receipt show pagination.",
       "location": {
         "path": "cli/args.ts"
       },
-      "hash": "37e121682c961bf73763d32951fb8a1760c14e33493905264eba81bd8f998dd6",
-      "observedAt": "2026-11-25T18:21:06.724Z"
+      "hash": "9d48a48a46f48694ac82cb98247991a2c63cb85371370a329888c14d907c106e",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "935b3fd1-92c7-4a66-ba57-119fcc15bc9a",
@@ -1118,8 +1118,8 @@
       "location": {
         "path": "docs/spec/contracts/README.md"
       },
-      "hash": "799d881ee9228815d97cdcf6729b746d689b50877dc3150001863c840f030698",
-      "observedAt": "2026-11-11T05:01:17.843Z"
+      "hash": "ebc0f3bb6efd138a2b8d6323031091506bc96ed05a5acfd04b3f54b226674df6",
+      "observedAt": "2026-12-08T04:27:16.087Z"
     },
     {
       "id": "533fd5ee-ea4f-4de7-882a-19e9a59e3fe9",
@@ -1134,12 +1134,12 @@
     {
       "id": "f325ad00-2760-4dfd-9214-b15df2ac8dec",
       "kind": "document",
-      "claim": "Response schema validates archive audit and runtime diagnostics result fields while preserving existing result envelope and model-maintenance contract. Runtime diagnostics also exposes bounded background queue metrics.",
+      "claim": "Response schema validates archive audit and runtime diagnostics result fields while preserving existing result envelope and model-maintenance contract. Runtime diagnostics also exposes bounded background queue metrics. Optional projection metadata distinguishes bounded CLI results from complete service envelopes.",
       "location": {
         "path": "docs/spec/contracts/response.schema.json"
       },
-      "hash": "76bb0435cd10ebc077bce4624bfea8f985d521743ad53ca436094b4a9ae2ddcd",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "47ba7db733384eda7d8d915837609a597f223bf72d2b8e798ac86b34e9908046",
+      "observedAt": "2026-12-08T04:21:55.195Z"
     },
     {
       "id": "d6480000-0000-4000-8000-000000000001",
@@ -1460,6 +1460,26 @@
       },
       "hash": "43bb9d13f985bcb6d4b4919792f35e3d7d3f7c075977e3bf9872d4676db167f2",
       "observedAt": "2026-12-01T10:43:27.884Z"
+    },
+    {
+      "id": "463eb25b-39f8-479a-a8ba-0b1ddc3efbd1",
+      "kind": "source-code",
+      "claim": "Bounded CLI presentation, exact SHA-256 recovery, SQLite transactional delivery cache and stable field pages; original service and archived receipts unchanged.",
+      "location": {
+        "path": "cli/receipt.ts"
+      },
+      "hash": "fb59265d789be3e2387082c5344b42aa9bd10cfc2b7932edb2aeb57a98f74b1e",
+      "observedAt": "2026-12-08T04:27:16.087Z"
+    },
+    {
+      "id": "30788512-6455-4cd5-95c3-387fce8a4d03",
+      "kind": "source-code",
+      "claim": "Real CLI large pending paths, stale and valid declarations, exact close and request recovery, oversized diagnostics, Unicode pages, corruption, eviction and cache limits.",
+      "location": {
+        "path": "tests/v1/receipt-budget.test.mjs"
+      },
+      "hash": "89d206ee0cd3ca4fa0ff6477c9bffef16cd6bdd6f30fc2c492c8a2dafaed1fd6",
+      "observedAt": "2026-12-08T04:27:16.087Z"
     }
   ]
 }

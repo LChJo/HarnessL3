@@ -1,5 +1,7 @@
 # 本机存储、事务与历史恢复
 
+v0.63：数据根下的 `cli-receipts.sqlite` 是独立且有界的 CLI 交付缓存，不是业务历史、索引或同步权威。仅超预算封套进入缓存，最多 64 项、64 MiB 原始负载、单项 32 MiB；SQLite 事务串行淘汰旧项，写入时清理 24 小时到期项，读取不续期。丢失或不可写不改变业务结果。完整历史仍按原事务和回执恢复，缓存不计上下文读取或延长任务留存。
+
 v0.57存储格式（本机已实施）：现行兼容reader仍接受v1松散文件；新空数据根及已完整验证的显式迁移使用`runtime-format.json`（`packed-sqlite/1`）与`registry.json` schemaVersion 2。数据根`runtime-archive.sqlite`是事务性本机业务权威，存储原commit行、工作区独立事务头、请求/任务定位、原内容SHA256与逻辑文件映射；大内容以16–128 KiB内容定义块共享并压缩，小内容压缩整体，读取逐块/整文件重构并检查原字节哈希及原snapshot语义。旧数据原始JSON与journal行可精确复原，不复制源码；新任务增量存储（`task-delta/1`、前序commit seq/hash、可变化字段及packet增量、追加批次），旧完整记录兼容；delta链每32次操作落一次全量基线，读取与全量审计的重构成本有界。任务/检查点物化输出不作为新格式权威。每worktree的`current-state.sqlite`是单行可替换状态（含实际源/模型数据及事务seq/指纹），`current-state.format`避免已有状态库丢失后默认为空；status只更新当前态，显式verify将必要依据及原核验回执持久提交。普通运行不承诺全档案核验，显式`archive audit`全检独立执行。搜索索引仍可重建。迁移工具和标记发布顺序见[重设计规格](../implementation/ARCHITECTURE_REDESIGN_SPEC.md)，真实切换和验收状态以STATUS为准。
 
 v0.57（已确认目标、本机实际已落地）：[重设计规格 R01/R03/R04/R06](../implementation/ARCHITECTURE_REDESIGN_SPEC.md)修订旧架构的高频状态归档及全历史恢复耦合，采用本机事务运行状态/业务历史及可验证紧凑内容。以下松散目录和协议是旧0.1.8运行格式及兼容依据；实际本机新格式迁移与默认入口验收见STATUS。旧档案原字节、ID、原回执、引用闭包及60天规则不改；不因压缩/清理建议直接删除历史。迁移、切换及回收以显式清单和验证为准。迁移`--apply`前核对目标可用空间不低于源逻辑体量，空间不足拒绝开始；dry-run清单按journal/snapshots/skill-blobs/tasks/checkpoints/派生索引/未知分层；全量核对逐工作区报告60天窗口内/超期任务计数，转换中目标卷接近写满时停止并允许续传。

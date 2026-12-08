@@ -40,4 +40,8 @@ export interface TaskRecord {
   initialDirectory: Directory; modelSnapshotHash: string; catalog: SkillBrief[]; batches: TaskBatch[]; packet: Packet; skillPlan: SkillPlan | null
 }
 export interface ErrorData { code: string; message: string; retryable: boolean; details: Record<string, unknown> }
-export type Envelope<T = unknown> = { schemaVersion: 1; requestId: string; target: Target | null; replayed: boolean } & ({ ok: true; data: T } | { ok: false; error: ErrorData })
+export interface ReceiptProjection {
+  complete: false; originalBytes: number; sha256: string; operation: string; budgetBytes: number
+  recovery: { state: 'cached'; expiresAt: string; command: string[] } | { state: 'unavailable'; reason: string }
+}
+export type Envelope<T = unknown> = { schemaVersion: 1; requestId: string; target: Target | null; replayed: boolean; projection?: ReceiptProjection } & ({ ok: true; data: T } | { ok: false; error: ErrorData })

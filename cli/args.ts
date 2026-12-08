@@ -13,6 +13,7 @@ export const commands: Record<string, CommandDefinition> = {
   'task show': { count: 1, flags: ['batch'] }, 'task handoff': { count: 1, flags: ['batch'] }, 'task close': { count: 1 },
   'task list': { count: 0, flags: ['limit', 'offset'] }, 'context query': { count: 1, flags: ['file', 'read', 'expand'] },
   'request status': { count: 1, flags: ['task'] },
+  'receipt show': { count: 1, flags: ['hash', 'field', 'limit', 'offset'], required: ['hash'] },
   'archive audit': { count: 0 },
   'runtime diagnostics': { count: 0 },
   'history list': { count: 0, flags: ['query', 'from', 'to', 'limit', 'offset'] }, 'history show': { count: 1, flags: ['batch'] },
@@ -25,8 +26,8 @@ export const commands: Record<string, CommandDefinition> = {
   'model maintain': { count: 0, flags: ['mode'] },
   gc: { count: 0, flags: ['dry-run', 'apply'] }, 'migrate prototype': { count: 0, flags: ['from', 'dry-run', 'apply'], required: ['from', 'worktree'] },
 }
-export const globals = ['json', 'project', 'worktree', 'data-dir', 'request-id', 'timeout-ms', 'quiet-progress', 'help', 'version']
-export const booleanFlags = new Set(['json', 'help', 'version', 'foreground', 'dry-run', 'apply', 'no-open', 'quiet-progress', 'stage', 'compact'])
+export const globals = ['json', 'project', 'worktree', 'data-dir', 'request-id', 'timeout-ms', 'quiet-progress', 'full', 'help', 'version']
+export const booleanFlags = new Set(['json', 'help', 'version', 'foreground', 'dry-run', 'apply', 'no-open', 'quiet-progress', 'stage', 'compact', 'full'])
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 export function flag(request: CommandRequest, name: string): string | undefined { const value = request.flags[name]; return typeof value === 'string' ? value : undefined }
 export function validateUuid(value: string, field: string): string { if (!uuid.test(value)) throw new HarnessError('INVALID_ARGUMENT', 'Expected a lowercase UUID', { field }); return value }
@@ -61,6 +62,12 @@ export function parseArgs(args: string[], cwd = process.cwd()): CommandRequest {
   for (const name of ['project', 'worktree', 'request-id', 'batch', 'task', 'binding', 'repair-project-id']) if (typeof flags[name] === 'string') validateUuid(flags[name] as string, name)
   if (Boolean(flags['repair-project-id']) !== Boolean(flags['expected-config-hash'])) throw new HarnessError('INVALID_ARGUMENT', '--repair-project-id and --expected-config-hash must be supplied together')
   if (flags['expected-config-hash'] && !/^[0-9a-f]{64}$/.test(String(flags['expected-config-hash']))) throw new HarnessError('INVALID_ARGUMENT', 'expected-config-hash must be a lowercase SHA-256')
+  if (flags.full && flags.compact) throw new HarnessError('INVALID_ARGUMENT', '--full and --compact are mutually exclusive')
+  if (operation === 'receipt show') {
+    if (!/^[0-9a-f]{64}$/.test(String(flags.hash))) throw new HarnessError('INVALID_ARGUMENT', 'Receipt hash must be a lowercase SHA-256')
+    if (flags.field && flags.full) throw new HarnessError('INVALID_ARGUMENT', '--field and --full are mutually exclusive')
+    if (!flags.field && (flags.limit || flags.offset)) throw new HarnessError('INVALID_ARGUMENT', 'Pagination requires --field')
+  }
   if (positionals.length && operation !== 'project register' && operation !== 'worktree register') validateUuid(positionals[0], 'id')
   for (const name of ['title', 'name', 'session']) if (typeof flags[name] === 'string' && !(flags[name] as string).trim()) throw new HarnessError('INVALID_ARGUMENT', 'Argument must not be blank', { argument: name })
   for (const name of ['limit', 'offset', 'port', 'timeout-ms']) {

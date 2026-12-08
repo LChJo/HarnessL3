@@ -1,5 +1,28 @@
 # 正式首版实施状态
 
+## v0.63 有界 CLI 回执（2026-12-08）
+
+用户授权本轮整改。当前候选在 CLI 显示边界限制六类高风险操作及错误封套为 8 KiB，其他控制操作为 16 KiB。完整业务状态、RPC 服务封套、proof/CAS 和旧档案不改。超预算结果带原字节 SHA-256 与明确预览，`receipt show` 支持有界缓存的原字节恢复及分页；`--full` 是纯客户端显示选项。契约见[有界回执](../spec/cli-contract.md#有界回执)。
+
+Windows 独立数据根实测（5,880 个文件、175,000 字符的非法模型片段）：
+
+| 操作 | 优化前字节 | 候选实测字节 |
+| --- | ---: | ---: |
+| sync status | 319,364 | 3,489 |
+| sync verify / SYNC_RACE | 321,693 | 5,818 |
+| task close | 319,354 | 3,478 |
+| model validate | 526,452 | 2,370 |
+| sync verify 原请求重放 | 321,690 | 5,815 |
+| request status | 321,879 | 6,007 |
+
+规模验收通过后进一步细化 request status 的嵌套回执为明确 receiptPreview；原状态、错误、关闭和查询的完整封套在停止隔离服务后按 SHA-256 恢复成功，最后一页返回全部 5,880 路径中的最后 20 条。旧 proof 仍拒绝，局部有效 proof 仅清除已核验路径。缓存拒绝过期、损坏、异哈希和超单项限制；容量、Unicode 分页和写失败回归通过。精确请求恢复与 Agent 流程测试改用显式 --full。最终定向回归 28/28 通过（回执、同步、诊断、帮助、请求恢复、Agent 流程、模型维护）；CLI/Web 构建通过。独立契约校验 14 个 Schema、17 个示例、39 个反例通过。当前仅 Windows 候选，不声称全局安装、真实宿主新 skill 加载、三平台或发布已通过。
+
+较早候选启动的正式全量回归运行 425 项，420 通过、4 平台跳过、1 项旧精确回执断言失败；该断言改为 --full 后，最终定向回归已通过。由于全量运行期间候选仍在演进，不将该次运行标为最终候选全量门禁通过。npm pack --dry-run 检查 176 个文件，包含新 CLI 模块和投影示例。
+
+原始规模输出、恢复字节、指纹及测试日志集中在 `I:/AI/HarnessL3-local/validation/v063-receipt-budget`。
+
+**本机真实全局更新（2026-12-08）**：用户明确授权安装当前已验证的本地候选。包版本 0.1.10，源提交 `9f5f760bd964947a07e64a9fbf717c8ba8f29c4c`，sourceDirty:true，runtimeHash `7d365a3523503fa97b2ba89348b3feda2c26f13abd43574224de59b8bdf70e1e`。旧包与原任务交接备份后正常停止原服务，更新全局包。Codex/Claude Code 各 5 文件复制并逐字节核对，原活动技能实体和 55 文件指纹不变。同一数据根服务、PATH 裸命令和 RPC 核对通过；full 验收 16.592 秒，pathCheck:passed、smoke.status:passed、cleanup:removed、historyCheck:matched-before-update。全局实际包在独立 256 路径夹具上验证 status 3,485 B、SYNC_RACE 5,814 B、request status 2,867 B、close 3,474 B、超长诊断 2,368 B，5 份完整回执 SHA-256 匹配，分页末页 20 个路径，确认停止后回收夹具。安装与回滚证据位于 `I:/AI/HarnessL3-local/validation/v063-global-install-1796705069557`。新宿主会话加载、最终候选三平台与发布仍未验证。
+
 ## v0.62 本机短链接与CLI生成卡片（2026-12-04）
 
 当前Windows工作区候选实现：22字符128位随机短码，五位回环端口时完整链接48字符；原任务示例长链接395字符。新增本机web-links.sqlite保存密钥/origin绑定摘要、原目标和绝对截止时间，启动及每小时清理到期行。CLI返回与url一致的cardMarkdown；新skill原样输出，旧签名链接保持兼容。详情见[Web规格](../spec/web.md#本机短链接)。

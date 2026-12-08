@@ -1,8 +1,10 @@
 # HarnessL3 Agent 工作约定
 
+基准 v0.63 补充：CLI 超预算时输出带 projection 的有界预览。检查 ok 和原退出码，预览不代表完整范围；通过原 requestId、hash、同数据根的 receipt show 按需分页或恢复原字节。不能由预览构造完整 proof，不自动重发写操作或默认请求 --full。完整业务状态、CAS 和旧历史不变。
+
 ## 首先读取
 
-1. [项目基准](docs/PROJECT_BASELINE.md)：唯一当前目标/决策/验收入口，当前v0.62。
+1. [项目基准](docs/PROJECT_BASELINE.md)：唯一当前目标/决策/验收入口，当前v0.63。
 2. [工作规格](docs/spec/README.md)：正式CLI v1.0契约、验收与实施顺序；产品编码前必须读相关子规格。
 3. [README](README.md)：项目导航；需要设计/历史时读[冻结原型](docs/prototype/README.md)。
 

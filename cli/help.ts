@@ -22,6 +22,7 @@ const descriptions: Record<string, string> = {
   'task handoff': 'Return cumulative context and archived skill file references; do not read their bodies.',
   'task close': 'Close context organization; retain unresolved sync state and archived content.',
   'task list': 'List tasks in this target and its 60-day context activity window.',
+  'receipt show': 'Recover the exact cached CLI receipt by request ID and hash, or page a field without repeating the operation.',
   'request status': 'Look up a running request or its original durable receipt in the resolved target; never repeat the operation. Missing evidence remains unknown.',
   'archive audit': 'Explicitly verify the selected worktree journal, all archived references and historical records. Does not scan current source or modify history. Cancelling or disconnecting the caller stops this read-only audit; restart with a new request ID to verify again.',
   'runtime diagnostics': 'Report bounded process/runtime resource counters and data-root capacity without scanning project source.',
@@ -46,6 +47,9 @@ const descriptions: Record<string, string> = {
 }
 const options: Record<string, [string, string]> = {
   json: ['', 'Emit one JSON envelope to stdout; diagnostics go to stderr. Help/version stay text.'],
+  full: ['', 'Explicitly return the complete unbounded CLI receipt. Redirect to a UTF-8 file if large. Does not change the operation or request identity.'],
+  hash: ['SHA256', 'Exact original receipt hash from projection.sha256.'],
+  field: ['JSON-pointer', 'Page an exact original array/string field; use the returned nextOffset.'],
   compact: ['', 'Return new selection bodies and a packetRef instead of repeating the accumulated packet. Full archived receipts are unchanged; restore with task handoff <taskId> --batch <throughBatchId> on the same target.'],
   project: ['UUID', 'Explicit registered project; ambiguous worktrees require --worktree.'],
   worktree: ['UUID', 'Exact registered worktree; a conflicting registered cwd is rejected.'],
@@ -130,7 +134,7 @@ function flagUsage(operation: string, name: string): string {
 }
 function usage(operation: string): string {
   const definition = commands[operation]
-  const positional = !definition.count ? '' : operation === 'task select' ? ' [<task-id>]' : operation === 'request status' ? ' <request-id>' : operation.endsWith(' register') ? ' <path>' : operation.startsWith('project ') ? ' <project-id>' : operation.startsWith('worktree ') ? ' <worktree-id>' : operation === 'agent unbind' ? ' <binding-id>' : ' <task-id>'
+  const positional = !definition.count ? '' : operation === 'task select' ? ' [<task-id>]' : ['request status', 'receipt show'].includes(operation) ? ' <request-id>' : operation.endsWith(' register') ? ' <path>' : operation.startsWith('project ') ? ' <project-id>' : operation.startsWith('worktree ') ? ' <worktree-id>' : operation === 'agent unbind' ? ' <binding-id>' : ' <task-id>'
   const required = definition.required ?? []
   const optional = (definition.flags ?? []).filter(name => !required.includes(name))
   return 'harnessl3 ' + operation + positional + required.map(name => ' ' + flagUsage(operation, name)).join('') + optional.map(name => ' [' + flagUsage(operation, name) + ']').join('')
@@ -167,6 +171,7 @@ export function renderHelp(words: string[]): string {
     if (operation === 'model maintain') lines.push('Result schema: ' + path.join(SCHEMA_ROOT, 'model-maintenance.schema.json'), 'No source scan is requested. Observed source state may be unknown or stale; sync status/verify retain complete checks.', '')
     if (operation === 'sync status') lines.push('A bounded complete recapture absorbs short notification bursts. scanPending:true or SOURCE_CHANGING means files are still changing; wait for current edits/builds to finish, then refresh before preparing a declaration.', '')
     if (operation === 'sync verify') lines.push('SYNC_RACE keeps synchronization pending. recovery.cause, reviewScope and current explain the conflict; refresh and review that scope, then use a new requestId. The original requestId replays its historical receipt. Never change only sourceEpoch or automatically rebase an old declaration.', '')
+    if (['sync status','sync verify','task close','model validate','model maintain','request status'].includes(operation)) lines.push('Oversized default receipts use an 8 KiB projection; previews are not complete fields. Recover the exact original with projection.recovery.command or --full when explicitly needed.', '')
     lines.push('Returns: ' + (resultKinds[operation] ?? 'command-result: ' + descriptions[operation]), '')
   } else {
     lines.push(`Usage: harnessl3 ${topic ? topic + ' <command>' : '<command>'} [arguments] [--json]`, '', 'Commands:')

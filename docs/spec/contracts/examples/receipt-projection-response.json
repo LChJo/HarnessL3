@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "requestId": "5ded31dd-17ec-4aa5-8f6b-489dcb221ff1",
+  "target": {
+    "projectId": "421baf7e-dc1a-4db8-81c5-9a192c729c0f",
+    "worktreeId": "30b8b765-49cb-4cfe-9895-d75cfc6bff8b"
+  },
+  "replayed": false,
+  "ok": true,
+  "projection": {
+    "complete": false,
+    "originalBytes": 526452,
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "operation": "model maintain",
+    "budgetBytes": 8192,
+    "recovery": {
+      "state": "unavailable",
+      "reason": "receipt-cache-write-failed"
+    }
+  },
+  "data": {
+    "kind": "command-result",
+    "status": "complete",
+    "operation": "model maintain",
+    "result": {
+      "modelState": "invalid",
+      "diagnosticCount": 2,
+      "diagnosticsPreview": [
+        {
+          "code": "LIKEC4_INVALID",
+          "file": ".harness/model/main.c4",
+          "line": 37,
+          "messagePreview": "Unexpected token",
+          "messageOriginalBytes": 343507
+        }
+      ]
+    }
+  }
+}

@@ -11,13 +11,15 @@ import { PACKAGE_VERSION } from '../core/package.js'
 import { validateContract } from '../core/contract.js'
 import { ensureService, serviceStatus, inspectService, stopService, executeRpc, type ServiceDescriptor } from '../service/controller.js'
 import type { Envelope } from '../core/types.js'
+import { boundedReceipt, readReceipt, receiptPage, receiptBudget } from './receipt.js'
 
 const serviceLifetime = { scope: 'user-data-root', lifetime: 'until-stopped' } as const
 function serviceResult(operation: string, record: ServiceDescriptor | null) {
   return { kind: 'command-result', status: 'complete', operation, result: { state: record ? 'running' : 'stopped', url: record?.url ?? null, instanceId: record?.instanceId ?? null, protocolVersion: 1, startedAt: record?.startedAt ?? null, build: record?.build ?? null, ...serviceLifetime } }
 }
 function success(request: CommandRequest, data: unknown): Envelope { return { schemaVersion: 1, requestId: request.requestId, target: null, replayed: false, ok: true, data } }
-function output(response: Envelope, jsonMode: boolean, compact = false): void {
+function output(response: Envelope, jsonMode: boolean, compact = false, operation = 'unknown', root?: string, full = false): void {
+  if (!full) response = boundedReceipt(response, operation, root)
   if (compact && response.ok) {
     const data = response.data as { kind?: string; packet?: unknown; taskId?: string; result?: { batchId?: string } }
     if (data.kind === 'selection' && data.packet) {
@@ -27,13 +29,19 @@ function output(response: Envelope, jsonMode: boolean, compact = false): void {
     }
   }
   validateContract('response', response)
-  if (jsonMode) process.stdout.write(canonicalJson(response) + '\n')
-  else if (!response.ok) process.stderr.write(`${response.error.code}: ${response.error.message}\n${Object.keys(response.error.details).length ? JSON.stringify(response.error.details, null, 2) + '\n' : ''}`)
+  if (jsonMode || response.projection) (jsonMode || response.ok ? process.stdout : process.stderr).write(canonicalJson(response) + '\n')
+  else if (!response.ok) {
+    const display = `${response.error.code}: ${response.error.message}\n${Object.keys(response.error.details).length ? JSON.stringify(response.error.details, null, 2) + '\n' : ''}`
+    process.stderr.write(!full && Buffer.byteLength(display) > receiptBudget(operation, false)! ? canonicalJson(response) + '\n' : display)
+  }
   else {
     const data = response.data as Record<string, unknown>
     const display = { ...data }
-    if (typeof data.routingPrompt === 'string') { process.stdout.write(data.routingPrompt + '\n'); delete display.routingPrompt }
-    process.stdout.write(JSON.stringify(display, null, 2) + '\n')
+    let prompt = ''
+    if (typeof data.routingPrompt === 'string') { prompt = data.routingPrompt + '\n'; delete display.routingPrompt }
+    const rendered = prompt + JSON.stringify(display, null, 2) + '\n'
+    const budget = receiptBudget(operation, true)
+    process.stdout.write(!full && budget !== null && Buffer.byteLength(rendered) > budget ? canonicalJson(response) + '\n' : rendered)
   }
   const legacyRead = response.ok && (response.data as { kind?: string }).kind === 'legacy-archive' ? (response.data as { record?: { legacyRead?: { files: unknown[]; errors: unknown[] } } }).record?.legacyRead : undefined
   process.exitCode = response.ok ? ((typeof response.data === 'object' && response.data !== null && 'status' in response.data && response.data.status === 'partial') || (legacyRead?.files.length && legacyRead.errors.length) ? 4 : 0)
@@ -91,6 +99,8 @@ export async function runCli(args: string[]): Promise<void> {
   let request: CommandRequest | undefined
   let alreadyPrinted = false
   let compact = false
+  let full = false
+  let outputRoot: string | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let dispatched = false
@@ -104,6 +114,8 @@ export async function runCli(args: string[]): Promise<void> {
     // Presentation is not part of the archived operation or request identity.
     compact = request.flags.compact === true
     delete request.flags.compact
+    full = request.flags.full === true
+    delete request.flags.full
     const timeoutMs = Number(flag(request, 'timeout-ms') ?? 120_000)
     deadline = setTimeout(() => {
       cancellation.abort(new HarnessError('REQUEST_TIMEOUT', 'The CLI wait budget was exhausted; accepted server work may still complete', {
@@ -114,7 +126,16 @@ export async function runCli(args: string[]): Promise<void> {
       if (flag(request!, 'file') === '-') process.stdin.destroy()
     }, timeoutMs)
     deadline.unref()
-    const dataRoot = await resolveDataRoot(flag(request, 'data-dir'))
+    const dataRoot = outputRoot = await resolveDataRoot(flag(request, 'data-dir'))
+    if (request.operation === 'receipt show') {
+      const original = readReceipt(dataRoot, request.positionals[0]!, flag(request, 'hash')!)
+      if ((flag(request, 'project') && original.target?.projectId !== flag(request, 'project')) || (flag(request, 'worktree') && original.target?.worktreeId !== flag(request, 'worktree'))) throw new HarnessError('TARGET_CONFLICT', 'Cached receipt does not match the explicit target.')
+      const field = flag(request, 'field')
+      if (field) output({ ...success(request, { kind: 'command-result', status: 'complete', operation: 'receipt show', result: receiptPage(original, flag(request, 'hash')!, field, Number(flag(request, 'offset') ?? 0), flag(request, 'limit') ? Number(flag(request, 'limit')) : undefined) }), target: original.target }, true)
+      else if (full) output(original, true, false, 'receipt show', dataRoot, true)
+      else throw new HarnessError('INVALID_ARGUMENT', 'Use --full for the exact receipt or --field for a bounded page.')
+      return
+    }
     if (process.env.HARNESS_SKILLS_ROOT) {
       if (!path.isAbsolute(process.env.HARNESS_SKILLS_ROOT)) throw new HarnessError('INVALID_ARGUMENT', 'HARNESS_SKILLS_ROOT must be absolute')
       request.skillsRoot = process.env.HARNESS_SKILLS_ROOT
@@ -186,13 +207,13 @@ export async function runCli(args: string[]): Promise<void> {
         } }
       }
     }
-    output(response, jsonMode, compact)
+    output(response, jsonMode, compact, request.operation, outputRoot, full)
   } catch (error) {
     const failure = cancellation.signal.aborted && !alreadyPrinted
       ? cancellation.signal.reason instanceof HarnessError ? cancellation.signal.reason
         : new HarnessError('CANCELLED', 'The CLI request was cancelled; committed work is retained', request ? { requestId: request.requestId, outcome: dispatched ? 'unknown' : 'not-executed', nextAction: dispatched ? 'query-request' : 'retry-same-request' } : {})
       : asHarnessError(error)
     if (alreadyPrinted) { process.stderr.write(failure.code + ': ' + failure.message + '\n'); process.exitCode = failure.exitCode; return }
-    output({ schemaVersion: 1, requestId: request?.requestId ?? randomUUID(), target: null, replayed: false, ok: false, error: { code: failure.code, message: failure.message, retryable: failure.retryable, details: failure.details } }, jsonMode)
+    output({ schemaVersion: 1, requestId: request?.requestId ?? randomUUID(), target: null, replayed: false, ok: false, error: { code: failure.code, message: failure.message, retryable: failure.retryable, details: failure.details } }, jsonMode, false, request?.operation, outputRoot, full)
   } finally { clearTimeout(deadline); clearInterval(heartbeat); process.removeListener('SIGINT', cancel) }
 }

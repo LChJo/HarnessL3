@@ -1,4 +1,24 @@
 model {
+  app.runtimeSkill -[guides]-> app.cli.receipt "按需恢复有界回执" {
+    metadata {
+      harness_id "b68e5afc-5b1f-4a83-9660-50ff7a4fb9e3"
+      brief "预览不等于完整范围，按原ID及哈希读取必要字段。"
+      source "fact"
+      status "verified"
+      evidence "463eb25b-39f8-479a-a8ba-0b1ddc3efbd1 d6250000-0000-4000-8000-000000000011"
+      version "1"
+    }
+  }
+  app.quality -[verifies]-> app.cli.receipt "真实CLI回执与缓存验收" {
+    metadata {
+      harness_id "20a0207d-3021-48b6-8ea7-811644097a39"
+      brief "核对预算、原字节、分页、错误退出和严格proof。"
+      source "fact"
+      status "verified"
+      evidence "30788512-6455-4cd5-95c3-387fce8a4d03"
+      version "1"
+    }
+  }
   app.cli -[uses]-> app.service "认证RPC与服务复用" {
     metadata {
       harness_id "e6250000-0000-4000-8000-000000000001"

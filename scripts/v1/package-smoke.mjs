@@ -214,7 +214,7 @@ export async function packageSmoke() {
     await plain(['task', 'select', snapshot.taskId, '--stage', '--skill', 'quality/code-review', '--reason', 'Review packaged behavior'])
     assert.equal((await plain(['task', 'read', snapshot.taskId, '--batch', firstStage, '--skill', 'development/implement'])).data.files.length, 1)
     await plain(['serve', 'stop'])
-    const restoredRequest = await plain(['request', 'status', shortcutId])
+    const restoredRequest = await plain(['request', 'status', shortcutId, '--full'])
     assert.equal(restoredRequest.data.result.state, 'completed')
     assert.equal(restoredRequest.data.result.receipt.data.taskId, snapshot.taskId)
     const artifacts = path.join(root, '.harness-local', 'artifacts')

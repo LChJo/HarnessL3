@@ -49,7 +49,7 @@ test('TC22/23 request status recovers a committed task receipt across restart an
   assert.equal(started.code, 0, started.stdout)
   for (const restart of [false, true]) {
     if (restart) assert.equal((await f.cli(['serve', 'stop'])).code, 0)
-    const status = await f.cli(['request', 'status', requestId], { cwd: root })
+    const status = await f.cli(['request', 'status', requestId, '--full'], { cwd: root })
     assert.equal(status.code, 0, status.stdout + status.stderr)
     assert.equal(status.body.data.result.state, 'completed')
     assert.equal(status.body.data.result.receipt.requestId, requestId)
@@ -145,7 +145,7 @@ test('TC22/23 a timed-out committed write is recovered by status without dispatc
   assert.equal(result.body.error.details.outcome, 'unknown')
   const receipt = await commit
   assert.equal(receipt.ok, true)
-  const status = await f.cli(['request', 'status', id], { cwd: root })
+  const status = await f.cli(['request', 'status', id, '--full'], { cwd: root })
   assert.deepEqual(status.body.data.result.receipt, receipt)
   assert.equal(deliveries, 1)
   assert.equal((await f.cli(['task', 'list'], { cwd: root })).body.data.result.total, 1)

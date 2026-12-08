@@ -1,5 +1,18 @@
 # HarnessL3 CLI 使用
 
+## 大回执的读取
+
+同步、模型验证和请求查询等命令默认限制显示大小。收到 `projection.complete=false` 时，预览不是完整数据。先检查结果或错误代码、原命令的退出码，再按需读取缺失字段。
+
+```text
+harnessl3 receipt show <request-id> --hash <sha256> --field /data/result/pendingPaths --offset 0 --limit 20 --json
+harnessl3 receipt show <request-id> --hash <sha256> --full --json
+```
+
+使用实际返回的 requestId、projection.sha256 和同一 data-dir。分页按原回执，不重新扫描；nextOffset 为 null 表示结束。长诊断可用 `/error/details/diagnostics/0/message` 分页。
+
+需要完整原始回执时，按 projection.recovery.command 恢复，或在原调用加 `--full --json` 并重定向到 UTF-8 文件。缓存 24 小时到期，不续期，可能提前淘汰；业务原回执还可通过 `request status <id> --full --json` 查询。缓存缺失不代表业务没有执行。不要把路径预览用于声明完整 scope。
+
 ### 本机历史与运行诊断（v0.57候选）
 
 普通新任务只读取当前模型、技能目录和必要事务绑定，历史详情核对实际所请求记录及引用；`task list`/`history list`是metadata查询，`workspaceIntegrity=unknown`不表示完整历史已经验证。需要全量核验已登记工作区时使用`harnessl3 archive audit --worktree <UUID> --json`（可加`--timeout-ms`）；该操作独立于新任务，不扫描当前源码，也不续期或修改历史。可取消这项只读审计，按原requestId查询取消结果；需要继续核验时使用新requestId重新执行。若档案在审计期间发生变化，应在当前写入结束后重新审计。`harnessl3 runtime diagnostics --json`返回本机数据根可用空间、活动工作区/监听/队列、逻辑归档读写、内存及近期延迟，逻辑字节不等于操作系统物理I/O。

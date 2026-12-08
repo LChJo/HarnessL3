@@ -62,7 +62,7 @@ test('TC06/19/27 agent shortcuts resolve references and append skill stages with
   assert.equal(firstRead.body.data.status, 'partial')
   assert.equal(firstRead.body.data.errors[0].code, 'SKILL_NOT_SELECTED')
   assert.equal(firstRead.body.data.files[0].file.content, longMethod)
-  const status = await call(['request', 'status', partialId])
+  const status = await call(['request', 'status', partialId, '--full'])
   assert.equal(status.code, 0, status.stderr)
   assert.deepEqual(status.body.data.result.receipt, firstRead.body)
   const duplicate = await call(['task', 'select', entry.taskId, '--skill', 'development/build', '--reason', 'Build the approved plan'])
