@@ -180,3 +180,21 @@ test('TC22 oversized cache payloads respect the logical byte budget and per-entr
   assert.equal(result.projection.recovery.reason, 'receipt-exceeds-cache-entry-limit')
   assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 8192)
 })
+
+test('TC22 SQLite cache loading preserves unrelated runtime warnings', async t => {
+  const f = await fixture(t, 'harness-v1-receipt-warning-', { legacy: false })
+  const moduleUrl = new URL('../../build/cli/receipt.js', import.meta.url).href
+  const script = `import { boundedReceipt } from ${JSON.stringify(moduleUrl)};
+    import { randomUUID } from 'node:crypto';
+    process.emitWarning('unrelated-before-cache', 'ExperimentalWarning');
+    const response = { schemaVersion: 1, requestId: randomUUID(), target: null, replayed: false, ok: false, error: { code: 'MODEL_INVALID', message: 'Invalid', retryable: false, details: { diagnostics: [{ message: 'x'.repeat(12000) }] } } };
+    const projected = boundedReceipt(response, 'model validate', ${JSON.stringify(f.dataRoot)});
+    process.emitWarning('unrelated-after-cache', 'ExperimentalWarning');
+    console.log(JSON.stringify(projected));`
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', windowsHide: true })
+  assert.equal(child.status, 0, child.stderr)
+  assert.equal(JSON.parse(child.stdout).projection.recovery.state, 'cached')
+  assert.match(child.stderr, /unrelated-before-cache/)
+  assert.match(child.stderr, /unrelated-after-cache/)
+  assert.doesNotMatch(child.stderr, /SQLite is an experimental feature/)
+})

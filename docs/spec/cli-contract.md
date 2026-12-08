@@ -9,6 +9,7 @@ v0.63：CLI 接收、核对完整服务封套后，统一处理显示。JSON 封
 - `--full` 显式返回未投影回执，与 `--compact` 互斥。它只影响客户端显示，不参与 RPC、幂等指纹或归档。大正文请重定向到文件。
 - `receipt show <request-id> --hash <sha256> --full --json` 按实际恢复指令读取原始 CLI 回执，不重执行操作，保留原 `ok`、错误代码和退出码。缓存引用在同一数据根内使用；显式 project/worktree 必须匹配原目标。可用 `--field <JSON Pointer> --offset <n> --limit <1..200>` 替代 `--full`，按原快照分页，返回 total、nextOffset 和原哈希。数组按元素下标，字符串按 Unicode 码点偏移。单项超预算时返回原字段指针，可请求嵌套字段。页面为紧凑 JSON，最多 8 KiB，不重新扫描。
 - `recovery.state=cached` 表示原字节当前已缓存，附绝对到期时间和恢复命令。缓存以数据根隔离，最多 64 项、64 MiB 原始负载，单项最多 32 MiB，24 小时不续期；并发写入受 SQLite 事务约束。缓存可能提前淘汰，缺失、过期或哈希不匹配如实失败。无法写入或超单项限制时标为 unavailable。旧业务回执仍可用 `request status <id> --full` 等已有入口查询，可能与 CLI 封套形状不同。只读结果未保留时不伪造原字节。
+- CLI 仅在需要交付缓存时加载 SQLite；Node 24.12 的固定 SQLite ExperimentalWarning 在同步加载期间单独过滤，其他警告仍按原规则输出，避免污染单一错误回执或静默模式。
 - 这是交付层投影。服务、内部同步状态和业务归档仍保留完整字段，严格扫描、proof/CAS、历史引用、原回执字节不变。当前 RPC 仍传输完整服务封套。本次优化针对 CLI/Agent 输出预算，不声称降低 RPC 或核验成本。
 
 v0.58：runtime diagnostics新增modelSharing对象，记录当前进程解析次数、已缓存命中、并发合并、实际模型输入捕获字节、成功证据读取次数/字节、保留版本数及估算序列化字节。均为运行指标，原归档和来源核验范围保持独立。

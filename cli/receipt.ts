@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { canonicalJson, sha256 } from '../core/json.js'
@@ -18,6 +18,23 @@ const otherControls = new Set(['init', 'project register', 'project show', 'proj
 const byteLength = (value: unknown) => Buffer.byteLength(canonicalJson(value))
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
+let sqlite: typeof import('node:sqlite') | undefined
+function sqliteRuntime(): typeof import('node:sqlite') {
+  if (sqlite) return sqlite
+  // Node 24.12 emits this one known opt-in diagnostic synchronously while
+  // loading SQLite. Keep ordinary CLI stderr clean and load the cache only
+  // when needed; forward every other warning and restore the emitter at once.
+  const emitWarning = process.emitWarning
+  process.emitWarning = ((warning: string | Error, ...args: unknown[]) => {
+    if (warning === 'SQLite is an experimental feature and might change at any time' && args[0] === 'ExperimentalWarning') return
+    Reflect.apply(emitWarning, process, [warning, ...args])
+  }) as typeof process.emitWarning
+  try {
+    sqlite = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite')
+    return sqlite
+  } finally { process.emitWarning = emitWarning }
+}
+
 function prefix(text: string, maxBytes: number): string {
   let bytes = 0, result = ''
   for (const ch of text) {
@@ -29,7 +46,7 @@ function prefix(text: string, maxBytes: number): string {
 }
 function dbAt(root: string) {
   mkdirSync(root, { recursive: true })
-  const db = new DatabaseSync(path.join(root, 'cli-receipts.sqlite'))
+  const db = new (sqliteRuntime().DatabaseSync)(path.join(root, 'cli-receipts.sqlite'))
   try {
     db.exec('PRAGMA busy_timeout=3000; PRAGMA auto_vacuum=FULL; CREATE TABLE IF NOT EXISTS receipts (hash TEXT PRIMARY KEY, requestId TEXT NOT NULL, created INTEGER NOT NULL, bytes INTEGER NOT NULL, body TEXT NOT NULL)')
     return db
@@ -64,7 +81,7 @@ function cacheReceipt(root: string, response: Envelope, raw: string, hash: strin
 export function readReceipt(root: string, requestId: string, hash: string): Envelope {
   const location = path.join(root, 'cli-receipts.sqlite')
   if (!existsSync(location)) throw new HarnessError('NOT_FOUND', 'No cached CLI receipt is available in this data root.', { requestId, sha256: hash, outcome: 'unknown' })
-  const db = new DatabaseSync(location, { readOnly: true })
+  const db = new (sqliteRuntime().DatabaseSync)(location, { readOnly: true })
   try {
     db.exec('PRAGMA busy_timeout=3000')
     const row = db.prepare('SELECT created, body FROM receipts WHERE hash = ? AND requestId = ?').get(hash, requestId) as { created: number; body: string } | undefined

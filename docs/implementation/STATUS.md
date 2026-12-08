@@ -23,6 +23,8 @@ Windows 独立数据根实测（5,880 个文件、175,000 字符的非法模型�
 
 **本机真实全局更新（2026-12-08）**：用户明确授权安装当前已验证的本地候选。包版本 0.1.10，源提交 `9f5f760bd964947a07e64a9fbf717c8ba8f29c4c`，sourceDirty:true，runtimeHash `7d365a3523503fa97b2ba89348b3feda2c26f13abd43574224de59b8bdf70e1e`。旧包与原任务交接备份后正常停止原服务，更新全局包。Codex/Claude Code 各 5 文件复制并逐字节核对，原活动技能实体和 55 文件指纹不变。同一数据根服务、PATH 裸命令和 RPC 核对通过；full 验收 16.592 秒，pathCheck:passed、smoke.status:passed、cleanup:removed、historyCheck:matched-before-update。全局实际包在独立 256 路径夹具上验证 status 3,485 B、SYNC_RACE 5,814 B、request status 2,867 B、close 3,474 B、超长诊断 2,368 B，5 份完整回执 SHA-256 匹配，分页末页 20 个路径，确认停止后回收夹具。安装与回滚证据位于 `I:/AI/HarnessL3-local/validation/v063-global-install-1796705069557`。新宿主会话加载、最终候选三平台与发布仍未验证。
 
+**首轮原生 CI（2026-12-08）**：[GitHub Actions #47991166441](https://github.com/LChJo/HarnessL3/actions/runs/47991166441) 对提交 `8f32eb04d8682ad622e783b9f87a6b5c4eb35dfd` 的结论为 Failure。Windows/Linux 各 465 通过、2 失败、4 跳过，macOS 463 通过、2 失败、6 跳过；三平台均为 Node 24.12 的 SQLite ExperimentalWarning 污染 CLI stderr。同版本本机复现 7 通过/2 失败；修正为按需加载 SQLite，仅过滤同步加载阶段的固定警告并保留其余警告，新增回归。Node 24.12.0 定向 22/22 通过；等待修复提交的原生三平台结果。
+
 ## v0.62 本机短链接与CLI生成卡片（2026-12-04）
 
 当前Windows工作区候选实现：22字符128位随机短码，五位回环端口时完整链接48字符；原任务示例长链接395字符。新增本机web-links.sqlite保存密钥/origin绑定摘要、原目标和绝对截止时间，启动及每小时清理到期行。CLI返回与url一致的cardMarkdown；新skill原样输出，旧签名链接保持兼容。详情见[Web规格](../spec/web.md#本机短链接)。
