@@ -215,14 +215,14 @@ model {
         }
       }
       source = component "源码与同步 · source/freshness" {
-        description "FreshnessManager即时保守标pending，普通后台通知、合并增量观测不创建业务快照或Journal。按需租约、分类与路径批次有界，未知覆盖/过量路径标整工作区待核验，空闲释放监听，不周期全扫。显式status执行完整双遍原字节/策略/模型检查并替换SQLite当前态；显式verify保留严格CAS、字节回退、局部scopeStatus、原失败回执。重启与覆盖缺口推进失效代次，旧proof不可复用；loose兼容根上旧写者追加更低代次journal时，restore取checkpoint已签发最高代次并保守失效（CURRENT_STATE_EPOCH_REGRESSED）。明确证据引用、链接/大小写、忽略规则、普通目录和Git隔离保留。"
+        description "FreshnessManager即时保守标pending，普通后台通知、合并增量观测不创建业务快照或Journal。按需租约、分类与路径批次有界，未知覆盖/过量路径标整工作区待核验，空闲释放监听，不周期全扫。显式status执行完整双遍原字节/策略/模型检查并替换SQLite当前态；显式verify保留严格CAS、字节回退、局部scopeStatus、原失败回执。重启与覆盖缺口推进失效代次，旧proof不可复用；loose兼容根上旧写者追加更低代次journal时，restore取checkpoint已签发最高代次并保守失效（CURRENT_STATE_EPOCH_REGRESSED）。明确证据引用、链接/大小写、忽略规则、普通目录和Git隔离保留。Windows无更新fetch产生的普通Git目录change通知不再使proof失效；真实Git状态文件、重命名及未知覆盖仍保守失效。失败回执记录有界的最近失效通知。"
         metadata {
           harness_id "c6250000-0000-4000-8000-00000000000a"
           brief "原生通知只失效当前态，按需租约和显式严格源码/模型核验。"
           source "fact"
           status "verified"
           evidence "d6250000-0000-4000-8000-00000000000b d6250000-0000-4000-8000-00000000000c e94d7f43-9e04-4d1d-872f-b8125998f02e bf342397-819c-4a86-8c9c-1b9686af9b17 b8983113-8884-4915-a339-4106142e7407 9a02944d-cbb2-46da-b77f-9c0182486781 ff040559-643c-4bfd-8584-d507e92d0bdf f11ba75e-586a-4e73-916f-a588e214dc8a 9a41ca91-cf24-42ec-8d0c-a9a9af21cf73"
-          version "14"
+          version "15"
         }
       }
       observation = component "只读观测 · observation.ts" {

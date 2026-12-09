@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from 'node:fs';
+import { lstatSync, watch, type FSWatcher } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { execFile as callbackExecFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -23,9 +23,10 @@ const same = (left: unknown, right: unknown) => canonicalJson(left) === canonica
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 const prefix = (parent: string, child: string) => child === parent || child.startsWith(parent + '/');
 const referenceKey = (relative: string) => process.platform === 'win32' ? relative.toLowerCase() : relative;
+const gitBookkeepingFiles = new Set(['.git/FETCH_HEAD', '.git/ORIG_HEAD', '.git/COMMIT_EDITMSG'].map(referenceKey));
 const gitBookkeeping = (relative: string) => relative.endsWith('.lock') || prefix('.git/logs', relative) ||
   /^\.git\/objects\/(?:[a-f0-9]{2}(?:\/|$)|pack(?:\/|$))/.test(relative) ||
-  ['.git/FETCH_HEAD', '.git/ORIG_HEAD', '.git/COMMIT_EDITMSG'].includes(relative);
+  gitBookkeepingFiles.has(relative);
 const evidenceFailures = new Set(['EVIDENCE_CHANGED', 'EVIDENCE_MISSING', 'EVIDENCE_UNREADABLE']);
 function referencedEvidenceProblems(model: ModelSnapshot): Diagnostic[] {
   const referenced = new Set(model.entities.flatMap(entity => entity.evidenceIds));
@@ -56,6 +57,7 @@ export interface VerificationResult extends FreshnessState {
 }
 interface VerifyReceipt { result: Omit<VerificationResult, 'replayed' | 'seq'>; error: { code: string; message: string; details?: Record<string, unknown> } | null }
 interface Capture { source: SourceScan; model: ModelSnapshot | null; modelDiagnostics: Diagnostic[]; attemptedModelRevision: string | null; epoch: number; generation: number }
+interface Invalidation { path: string | null; sourceEpoch: number; generation: number }
 interface Options {
   worktree: WorktreeRecord; archive: Archive; serial: <T>(operation: () => Promise<T>) => Promise<T>;
   onCommit?: (seq: number) => void; onObserved?: () => void; now?: () => Date; leaseMs?: number;
@@ -87,6 +89,7 @@ export class FreshnessManager {
   private closed = false;
   private closing?: Promise<void>;
   private changeGeneration = 0;
+  private readonly recentInvalidations: Invalidation[] = [];
   private observedNotification?: NodeJS.Timeout;
   private lastPersistedFacts?: string;
   private readonly refreshes = new Map<string, { identity: number; pending: Promise<FreshnessState> }>();
@@ -342,7 +345,7 @@ export class FreshnessManager {
     this.timer.unref();
     if (this.watcher) return;
     try {
-      const watcher = watch(this.worktree.root, { recursive: true, persistent: false, encoding: 'buffer' }, (_event, filename) => {
+      const watcher = watch(this.worktree.root, { recursive: true, persistent: false, encoding: 'buffer' }, (event, filename) => {
         if (this.closed || this.watcher !== watcher) return;
         let relative: string;
         try {
@@ -359,7 +362,7 @@ export class FreshnessManager {
           this.watchDiagnostic = { code: 'SOURCE_WATCH_ERROR', severity: 'warning', message: 'Source watcher coverage is incomplete; refresh synchronization before reviewing changes.' };
           this.gap(); return;
         }
-        this.watchEvent(relative);
+        this.watchEvent(relative, event);
       });
       this.watcher = watcher;
       this.watchHealthy = true; this.watchDiagnostic = undefined;
@@ -412,21 +415,33 @@ export class FreshnessManager {
     this.debounce.unref();
   }
 
-  private watchEvent(relative: string): void {
+  private gitDirectoryChange(relative: string, key: string, event: 'rename' | 'change' | undefined): boolean {
+    // Windows emits directory last-write notifications alongside the concrete
+    // child paths of fetch/maintenance. A rename, unknown event, or .git file
+    // (linked worktree) is not a directory timestamp notification.
+    if (process.platform !== 'win32' || event !== 'change' || this.worktree.kind === 'directory' ||
+      !(key === '.git' || key === '.git/objects' || prefix('.git/refs/remotes', key))) return false;
+    try { return lstatSync(path.join(this.worktree.root, relative)).isDirectory(); }
+    catch { return false; }
+  }
+
+  private watchEvent(relative: string, event?: 'rename' | 'change'): void {
     this.counters.nativeEvents++;
-    if (prefix('.git', relative)) {
+    const key = referenceKey(relative);
+    if (prefix('.git', key)) {
       // Git locks, reflogs and content-addressed object writes do not select the
-      // current worktree version. HEAD, refs, index, config, ignore rules and
-      // unknown/aggregate Git notifications still invalidate the declaration.
-      if (!gitBookkeeping(relative) || this.referencePaths.has(referenceKey(relative))) this.gap();
+      // current version. Keep actual refs, index, HEAD and ambiguous notifications
+      // conservative; explicit evidence references take priority over maintenance.
+      if (this.referencePaths.has(key) || (!gitBookkeeping(key) && !this.gitDirectoryChange(relative, key, event))) this.gap(relative);
       return;
     }
-    const referenced = this.referencePaths.get(referenceKey(relative));
-    if (referenced) this.markReferences(referenced);
+    const referenced = this.referencePaths.get(key);
+    if (referenced) this.markReferences(referenced, relative);
     if (prefix('.harness', relative)) {
-      if (relative === '.harness/project.json') { this.gap(); return; }
+      if (relative === '.harness/project.json') { this.gap(relative); return; }
       if (prefix('.harness/model', relative) || ['.harness/evidence.json', '.harness/aliases.json'].includes(relative)) {
         this.fullRequired = true; this.changeGeneration++; this.modelEventGeneration++; this.state.modelPending = true; this.state.modelState = 'parsing'; this.state.state = 'pending'; this.state.scanPending = true;
+        this.recordInvalidation(relative);
         this.notifyObserved(); this.schedule();
       }
       return;
@@ -438,31 +453,32 @@ export class FreshnessManager {
     // Keep native Git's last observed directory classification after deletion;
     // checking a missing `build` as a file loses a `build/` ignore rule.
     if (this.lastScan?.ignoredDirectoryPrefixes?.some(ignored => prefix(ignored, relative))) return;
-    if (this.state.pendingWorkspace) { this.gap(); return; }
+    if (this.state.pendingWorkspace) { this.gap(relative); return; }
     // One active classification covers a burst on the same unknown path. The
     // classifier checks the path type again before accepting an ignored result
     // so a directory/file replacement cannot invalidate that conclusion.
     if (this.classifiers.has(relative)) return;
-    if (this.classifiers.size >= 32) { this.gap(); return; }
+    if (this.classifiers.size >= 32) { this.gap(relative); return; }
     const pending = this.classifyNewPath(relative).finally(() => this.classifiers.delete(relative));
     this.counters.classifiedPaths++;
     this.classifiers.set(relative, pending);
     void pending.catch(() => {});
   }
 
-  private markReferences(references: Iterable<string>): void {
+  private markReferences(references: Iterable<string>, relative: string): void {
     // Directory notifications invalidate the affected evidence files, not an
     // extra ancestor scope that a file-level declaration could never clear.
-    this.markSource(references);
+    this.markSource(references, relative);
     this.state.modelPending = true;
   }
 
-  private markSource(paths: Iterable<string>): void {
+  private markSource(paths: Iterable<string>, observedPath?: string): void {
     if (this.closed) return;
     this.counters.sourceEvents++;
     if (this.state.sourceEpoch >= Number.MAX_SAFE_INTEGER) { this.state.state = 'unknown'; this.state.scanPending = true; return; }
     this.changeGeneration++; this.state.sourceEpoch++; this.state.state = 'pending'; this.state.scanPending = true;
     const changes = [...paths];
+    this.recordInvalidation(observedPath ?? changes[0]);
     if (!this.state.pendingWorkspace) {
       this.mergePendingPaths(changes);
       if (this.pendingSet.size > this.pendingLimit) this.gap();
@@ -519,11 +535,11 @@ export class FreshnessManager {
       if (this.worktree.kind === 'directory') {
         if (await isDirectoryPathIgnored(this.worktree.root, relative, directory)) {
           const after = await pathKind();
-          if (after !== initialKind && after !== 'missing') { this.gap(); return; }
+          if (after !== initialKind && after !== 'missing') { this.gap(relative); return; }
           if (directory && this.lastScan) this.lastScan.ignoredDirectoryPrefixes = sorted([...(this.lastScan.ignoredDirectoryPrefixes ?? []), relative]);
           return;
         }
-        if (directory) this.gap(); else this.markSource([relative]);
+        if (directory) this.gap(relative); else this.markSource([relative]);
         return;
       }
       const environment: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
@@ -531,20 +547,33 @@ export class FreshnessManager {
       try {
         await execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-C', this.worktree.root, 'check-ignore', '--no-index', '--quiet', '--', relative + (directory ? '/' : '')], { env: environment, windowsHide: true });
         const after = await pathKind();
-        if (after !== initialKind && after !== 'missing') { this.gap(); return; }
+        if (after !== initialKind && after !== 'missing') { this.gap(relative); return; }
         if (directory && this.lastScan) this.lastScan.ignoredDirectoryPrefixes = sorted([...(this.lastScan.ignoredDirectoryPrefixes ?? []), relative]);
         return;
       } catch (error) {
         if (!(error && typeof error === 'object' && 'code' in error && error.code === 1)) throw error;
       }
-      if (directory) this.gap(); else this.markSource([relative]);
-    } catch { this.gap(); }
+      if (directory) this.gap(relative); else this.markSource([relative]);
+    } catch { this.gap(relative); }
   }
 
-  private gap(): void {
+  private recordInvalidation(relative?: string): void {
+    // A bounded in-memory diagnostic, not a new history stream or proof input.
+    const path = relative ?? null;
+    const last = this.recentInvalidations.at(-1);
+    const item = { path, sourceEpoch: this.state.sourceEpoch, generation: this.changeGeneration };
+    if (last?.path === path) this.recentInvalidations[this.recentInvalidations.length - 1] = item;
+    else {
+      if (this.recentInvalidations.length === 8) this.recentInvalidations.shift();
+      this.recentInvalidations.push(item);
+    }
+  }
+
+  private gap(relative?: string): void {
     this.counters.coverageGaps++;
     this.fullRequired = true; this.changeGeneration++; this.state.scanPending = true;
     if (this.state.sourceEpoch < Number.MAX_SAFE_INTEGER) this.state.sourceEpoch++;
+    this.recordInvalidation(relative);
     // Defer expansion of a whole-workspace gap until an explicit complete
     // capture. Repeated ambiguous events cannot copy the entire path universe.
     this.state.pendingWorkspace = true;
@@ -795,11 +824,13 @@ export class FreshnessManager {
           : proof.expectedModelRevision !== current.model?.revision ? 'model-changed' : 'observation-changed';
         const changed = cause === 'source-version-changed' ? 'Files or the Git revision changed'
           : cause === 'model-changed' ? 'The project model or its evidence changed' : 'A new file or Git notification arrived';
+        const recentInvalidations = this.recentInvalidations.filter(item => item.sourceEpoch > proof.sourceEpoch || item.generation > preflight.generation);
         return { code: 'SYNC_RACE', message: `${changed} after review. Synchronization is still pending. Refresh the current state, review the declared scope, then submit a new declaration.`, details: {
           conflicts: comparisons.filter(([, expected, actual]) => !same(expected, actual)).map(([field, expected, actual]) => ({ field, expected, actual })),
           recovery: {
             nextAction: 'refresh-review-and-submit-new-proof', statusCommand: ['harnessl3', 'sync', 'status', '--json'], reuseRequestId: false,
             cause, reviewRequired: true, reviewScope: structuredClone(proof.scope),
+            path: recentInvalidations.at(-1)?.path ?? null, recentInvalidations,
             current: { sourceEpoch: this.state.sourceEpoch, sourceVersion: structuredClone(current.source.sourceVersion), modelRevision: current.model?.revision ?? null, sourceScanRevision: current.source.sourceScanRevision },
           },
         } };

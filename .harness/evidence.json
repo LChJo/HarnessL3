@@ -114,12 +114,12 @@
     {
       "id": "d6250000-0000-4000-8000-00000000000c",
       "kind": "source-code",
-      "claim": "Native notifications update bounded in-memory pending state without history commits; explicit status checkpoints current state and only proof produces business archive. Lease expiry, rollback and strict CAS preserve invalidation. On loose roots a journal append below the checkpoint generation keeps the highest issued epoch and stays pending (CURRENT_STATE_EPOCH_REGRESSED).",
+      "claim": "Native notifications update bounded in-memory pending state without history commits; explicit status checkpoints current state and only proof produces business archive. Lease expiry, rollback and strict CAS preserve invalidation. On loose roots a journal append below the checkpoint generation keeps the highest issued epoch and stays pending (CURRENT_STATE_EPOCH_REGRESSED). Windows ordinary Git directory change notifications that accompany fetch do not invalidate a declaration; concrete Git state, rename and unknown events remain conservative. Race receipts include bounded recent invalidations.",
       "location": {
         "path": "core/freshness.ts"
       },
-      "hash": "41ffddfe1e29d79d2a0e010794f3206deafcc0be329081bcd45baec0a91063d9",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "548d231b0f7bc064c705a55d3f2192f21bec089a9a6a239e551eac06ded9d787",
+      "observedAt": "2026-12-09T05:38:13.925Z"
     },
     {
       "id": "d6250000-0000-4000-8000-00000000000d",
@@ -274,12 +274,12 @@
     {
       "id": "e94d7f43-9e04-4d1d-872f-b8125998f02e",
       "kind": "document",
-      "claim": "v0.57 specifies bounded pending state, leases, no background durable state, current checkpoint and retained explicit CAS plus legacy compatibility. Loose-root journal appends below the checkpoint generation keep the highest issued epoch and conservative pending.",
+      "claim": "v0.57 specifies bounded pending state, leases, no background durable state, current checkpoint and retained explicit CAS plus legacy compatibility. Loose-root journal appends below the checkpoint generation keep the highest issued epoch and conservative pending. The Windows fetch correction distinguishes ordinary directory change events from concrete Git state changes and describes bounded race diagnostics.",
       "location": {
         "path": "docs/spec/observation-sync.md"
       },
-      "hash": "ca6076ceca8b3b0f90995b9d3e2a4872ed0213690d573cfaa0bcdf1cea3a7bdb",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "8bc838c977ed1dd3917f994d09d7318af5beab6ad4fe7bf8d386b1ecb445e4fe",
+      "observedAt": "2026-12-09T05:38:13.925Z"
     },
     {
       "id": "e553d996-f21a-4af0-bc7c-eec02753f102",
@@ -364,22 +364,22 @@
     {
       "id": "1e950683-1469-49c8-9164-d439932a7bf2",
       "kind": "source-code",
-      "claim": "Source regression fixtures include TC28 repeated and high-cardinality events, TC29 idle lease, TC30 restart/model rollback, ignored outputs, strict scoped proof and legacy archive compatibility. TC30 also covers an older writer appending below the checkpoint generation.",
+      "claim": "Source regression fixtures include TC28 repeated and high-cardinality events, TC29 idle lease, TC30 restart/model rollback, ignored outputs, strict scoped proof and legacy archive compatibility. TC30 also covers an older writer appending below the checkpoint generation. TC08 exercises real no-op fetches during both complete captures on Windows, alongside directory versus state-file notifications and the race diagnostic path.",
       "location": {
         "path": "tests/v1/freshness.test.mjs"
       },
-      "hash": "82128ee8d5d09a81738f3b8498d91c937296dca20e280d63ce4e5a6064929c79",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "f873ae899283fbe5049101e9bdf3446591ad7a535e0334761f6f128a1c292759",
+      "observedAt": "2026-12-09T05:38:13.925Z"
     },
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified. Native GitHub run 47992741143 for 7aca6a4 completed successfully on Windows, Ubuntu and macOS, 472 tests each with zero failures; three native validation artifacts.",
+      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified. Native GitHub run 47992741143 for 7aca6a4 completed successfully on Windows, Ubuntu and macOS, 472 tests each with zero failures; three native validation artifacts. The 2026-12-09 Windows fetch correction has two red-to-green regression cases and eleven passing focused tests; installation, Joi embedding and cross-platform verification remain separate.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "2c11dd26970199a550b66e1d7a616d1695defa1eff41a24b170aa63ece469482",
-      "observedAt": "2026-12-08T05:31:52.388Z"
+      "hash": "bb4273bde1d70084056f4698b7cf4439b01e98c3f34bd8203a33e2b6ae6b0904",
+      "observedAt": "2026-12-09T05:39:13.926Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",

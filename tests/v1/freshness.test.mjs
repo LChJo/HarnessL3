@@ -270,6 +270,54 @@ test('TC08 Git lock and reflog notifications do not invalidate a reviewed source
   assert.equal(verified.state, 'verified');
 });
 
+test('TC08 repeated no-op fetches during verification preserve the issued Windows source binding', async t => {
+  if (process.platform !== 'win32') { t.skip('Requires Windows native directory change notifications'); return; }
+  const f = await fixture(t);
+  const remote = path.join(f.root, 'remote.git');
+  await git(f.root, 'clone', '--bare', f.checkout, remote);
+  await git(f.checkout, 'remote', 'add', 'origin', remote);
+  await git(f.checkout, 'fetch', 'origin');
+  await git(f.checkout, 'remote', 'set-head', 'origin', 'main');
+  await f.manager.status(f.skillsRoot);
+  await settle(f.manager);
+  const baseline = await f.manager.status(f.skillsRoot);
+  const original = f.manager.capture.bind(f.manager);
+  const before = f.manager.metrics().nativeEvents;
+  const capture = t.mock.method(f.manager, 'capture', async root => {
+    const result = await original(root);
+    await git(f.checkout, 'fetch', 'origin');
+    await delay(200);
+    return result;
+  });
+  const verified = await f.manager.verify(proof(baseline, f.initialized.worktree), f.skillsRoot);
+  assert.equal(capture.mock.callCount(), 2);
+  assert.ok(f.manager.metrics().nativeEvents > before, 'real fetch notifications were observed');
+  assert.equal(verified.sourceEpoch, baseline.sourceEpoch);
+  assert.deepEqual(verified.sourceVersion, baseline.sourceVersion);
+  assert.equal(verified.state, 'verified');
+});
+
+test('TC08 Windows directory change notifications are distinct from Git metadata file changes and rename events', async t => {
+  if (process.platform !== 'win32') { t.skip('Requires Windows native directory change notifications'); return; }
+  const f = await fixture(t);
+  await mkdir(path.join(f.checkout, '.git', 'refs', 'remotes', 'origin'), { recursive: true });
+  await f.manager.status(f.skillsRoot);
+  await settle(f.manager);
+  const baseline = await f.manager.status(f.skillsRoot);
+  f.manager.watcher.close();
+  for (const relative of ['.git', '.git/objects', '.git/refs/remotes/origin', '.GIT/fetch_head']) f.manager.watchEvent(relative, 'change');
+  assert.equal(f.manager.currentState().sourceEpoch, baseline.sourceEpoch);
+  f.manager.watchEvent('.git/refs/remotes/origin/main', 'change');
+  f.manager.watchEvent('.git', 'rename');
+  await assert.rejects(f.manager.verify(proof(baseline, f.initialized.worktree), f.skillsRoot), error => {
+    assert.equal(error.code, 'SYNC_RACE');
+    assert.equal(error.details.recovery.path, '.git');
+    assert.ok(error.details.recovery.recentInvalidations.some(item => item.path === '.git/refs/remotes/origin/main'));
+    assert.ok(error.details.recovery.recentInvalidations.some(item => item.path === '.git'));
+    return true;
+  });
+});
+
 test('TC07 status absorbs a bounded burst of source notifications before returning a proof binding', async t => {
   const f = await fixture(t, { warm: true });
   // Native notification delivery is covered separately. Pin the interleaving
@@ -321,10 +369,15 @@ test('TC08 source-selecting Git metadata still invalidates a declaration', async
   const declaration = proof(baseline, f.initialized.worktree);
   for (const relative of ['.git/index', '.git/HEAD', '.git/refs/heads/main', '.git/config', '.git/info/exclude', '.git/objects/info/alternates', '.git', '.git/unknown-state']) {
     const epoch = f.manager.currentState().sourceEpoch;
-    f.manager.watchEvent(relative);
+    f.manager.watchEvent(relative, relative === '.git' ? undefined : 'change');
     assert.ok(f.manager.currentState().sourceEpoch > epoch, relative);
   }
-  await assert.rejects(f.manager.verify(declaration, f.skillsRoot), { code: 'SYNC_RACE' });
+  await assert.rejects(f.manager.verify(declaration, f.skillsRoot), error => {
+    assert.equal(error.code, 'SYNC_RACE');
+    assert.equal(error.details.recovery.path, '.git/unknown-state');
+    assert.ok(error.details.recovery.recentInvalidations.length <= 8);
+    return true;
+  });
 });
 
 test('TC16 compact state references share receipt bytes and restore alongside unchanged inline history', async t => {
