@@ -14,22 +14,22 @@
     {
       "id": "d6250000-0000-4000-8000-000000000002",
       "kind": "source-code",
-      "claim": "CLI negotiates a short access link, retains old signed-format compatibility and generates cardMarkdown directly from the issued URL. CLI applies an opt-out bounded presentation after receiving the original response, with local receipt recovery before RPC.",
+      "claim": "CLI negotiates a short access link, retains old signed-format compatibility and generates cardMarkdown directly from the issued URL. CLI applies an opt-out bounded presentation after receiving the original response, with local receipt recovery before RPC. With --embed-origin and --no-open the CLI forwards the validated origin, requires a service-issued /embed/<hex> path and builds the URL from that path.",
       "location": {
         "path": "cli/main.ts"
       },
-      "hash": "fd4207b6356c7557173ac24057d898bb1b855e6fd8b7427712199429e4cd71d0",
-      "observedAt": "2026-12-08T04:27:16.087Z"
+      "hash": "2a9a96a3251be92f4d3860e2e1f4b93f169bfeec07f089e04ee57334659335c3",
+      "observedAt": "2026-12-10T12:46:32.047Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000003",
       "kind": "source-code",
-      "claim": "Singleton loopback service initializes packed format only for new roots, preserves explicit v1 compatibility and rejects unpublished migration; authenticates CLI/Web and separately emits coalesced transient freshness events.",
+      "claim": "Singleton loopback service initializes packed format only for new roots, preserves explicit v1 compatibility and rejects unpublished migration; authenticates CLI/Web and separately emits coalesced transient freshness events. An embedding grant accepts one exact IPv4 loopback HTTP origin distinct from the service origin, relaxes frame-ancestors for that origin only, expires with the issued link and is bounded to 128 active grants.",
       "location": {
         "path": "service/main.ts"
       },
-      "hash": "a989b314a224b86106e919a42fa4748c53f45906bf9d3dba259451d9bad94c40",
-      "observedAt": "2026-12-04T02:18:56.696Z"
+      "hash": "0e682910f5ec171db9c43f124cc63ad458c831f79796f202ec093fb2f69e0e66",
+      "observedAt": "2026-12-10T12:46:32.047Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000004",
@@ -314,12 +314,12 @@
     {
       "id": "2f63b728-1e83-4ac8-aff3-bd766333ee5e",
       "kind": "source-code",
-      "claim": "Static help documents new independent archive audit and runtime diagnostics alongside existing compact and original receipt recovery. Help describes bounded projections, hash recovery and explicit full output.",
+      "claim": "Static help documents new independent archive audit and runtime diagnostics alongside existing compact and original receipt recovery. Help describes bounded projections, hash recovery and explicit full output. Help documents --embed-origin with --no-open as embedding granted to one exact local HTTP origin.",
       "location": {
         "path": "cli/help.ts"
       },
-      "hash": "c2b4203fbb0a96e39d16532918328b885db0b1f6232acf2cf79e9b293736ee7f",
-      "observedAt": "2026-12-08T04:21:55.195Z"
+      "hash": "edbcdd3f17ca1125205f73f80a9e6b604c80db4c066be1e9183985ef9713886c",
+      "observedAt": "2026-12-10T12:46:32.047Z"
     },
     {
       "id": "fd73b46e-52f4-4779-9daf-314249502ea4",
@@ -1074,12 +1074,12 @@
     {
       "id": "9d99fef9-ad18-475c-b541-12a01049e49c",
       "kind": "source-code",
-      "claim": "CLI recognizes archive audit and runtime diagnostics without relaxing existing input, target, idempotence or identity guards. CLI accepts display-only --full and hash-bound receipt show pagination.",
+      "claim": "CLI recognizes archive audit and runtime diagnostics without relaxing existing input, target, idempotence or identity guards. CLI accepts display-only --full and hash-bound receipt show pagination. CLI accepts --embed-origin only together with --no-open and validates it as an explicit IPv4 loopback HTTP origin.",
       "location": {
         "path": "cli/args.ts"
       },
-      "hash": "9d48a48a46f48694ac82cb98247991a2c63cb85371370a329888c14d907c106e",
-      "observedAt": "2026-12-08T04:21:55.195Z"
+      "hash": "05063a7ebe926ae0c3fe9eea81a670d89e26ea18594414f177b8da906e42876f",
+      "observedAt": "2026-12-10T12:46:32.047Z"
     },
     {
       "id": "935b3fd1-92c7-4a66-ba57-119fcc15bc9a",

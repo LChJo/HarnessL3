@@ -18,14 +18,14 @@ model {
       version "23"
     }
     cli = component "CLI入口 · cli/" {
-      description "解析参数并输出单个结果封套；stderr先报告requestId及阶段，总等待预算可配置，超时/取消不撤销已接受工作。request status找回原回执，unknown不自动重发。默认snapshot与显式verified分开；资源快捷参数及可省略绑定/哈希由任务记录解析，显式字段继续严格检查。静态帮助提供真实Schema路径，中文JSON优先UTF-8文件；宿主创建进程失败与CLI内权限错误分开。 model maintain支持supplement/revise/rebuild，返回当前agent指引、实际视图覆盖和最近来源观测，不改文件或请求来源全扫。 已有共享上下文只注册，本机仓库关联不改项目文件；旧配对配置修复仍要求已登记项目UUID与原配置哈希。 超预算控制/错误回执转有界预览，原字节可按本机缓存哈希找回或分页；--full不改变请求身份。task select --compact只精简客户端显示，保留当次正文和技能方案，以packetRef恢复完整累计packet；不改变原请求、默认回执或归档。"
+      description "解析参数并输出单个结果封套；stderr先报告requestId及阶段，总等待预算可配置，超时/取消不撤销已接受工作。request status找回原回执，unknown不自动重发。默认snapshot与显式verified分开；资源快捷参数及可省略绑定/哈希由任务记录解析，显式字段继续严格检查。静态帮助提供真实Schema路径，中文JSON优先UTF-8文件；宿主创建进程失败与CLI内权限错误分开。 model maintain支持supplement/revise/rebuild，返回当前agent指引、实际视图覆盖和最近来源观测，不改文件或请求来源全扫。 已有共享上下文只注册，本机仓库关联不改项目文件；旧配对配置修复仍要求已登记项目UUID与原配置哈希。 超预算控制/错误回执转有界预览，原字节可按本机缓存哈希找回或分页；--full不改变请求身份。task select --compact只精简客户端显示，保留当次正文和技能方案，以packetRef恢复完整累计packet；不改变原请求、默认回执或归档。 web open的--embed-origin仅与--no-open同用，向服务请求单一精确本机回环来源的嵌入授权，并使用服务返回的/embed/<hex>路径。"
       metadata {
         harness_id "c6250000-0000-4000-8000-000000000001"
       brief "命令发现、严格输入、可恢复RPC、24小时短链接和CLI输出卡片。"
         source "fact"
         status "verified"
         evidence "d6250000-0000-4000-8000-000000000002 d6250000-0000-4000-8000-000000000016 2f63b728-1e83-4ac8-aff3-bd766333ee5e d6360000-0000-4000-8000-000000000003 800efe39-40f9-47b8-a70b-d1819705009e d6370000-0000-4000-8000-000000000002 d6270000-0000-4000-8000-000000000002 f9fd6a5e-1dc9-4263-94bd-68869da716e9 0e67a30f-f14f-43b0-9fe7-9a7ab414c9d5 4eeb09b0-6fc6-4ef1-b5bd-6dcec624f049 aa0b2a7a-539a-423c-9775-d95d64f6dc52 18e28937-86a0-4c30-82c1-f350b72a342b 9d99fef9-ad18-475c-b541-12a01049e49c 935b3fd1-92c7-4a66-ba57-119fcc15bc9a"
-      version "16"
+      version "17"
       }
       receipt = component "有界回执交付 · receipt.ts" {
         description "在CLI输出边界限制高风险控制/错误封套8 KiB，其他控制16 KiB；超预算保留明确预览、原字节SHA256和原请求。SQLite按需加载，仅过滤Node 24.12同步加载的固定实验性提示，其他警告保留。交付缓存单项32 MiB、总64 MiB、64项、24小时绝对期限，不是业务档案。receipt show按原哈希恢复或分页，过期、淘汰或写失败明确不可用；--full显式完整交付，不改变RPC或proof/CAS。"
@@ -40,14 +40,14 @@ model {
       }
     }
     service = component "本机服务 · service/" {
-      description "本机认证HTTP常驻单实例；正常停机排空 accepted requests，不强杀、不并起。新空数据根在独占服务锁内创建packed格式及v2机器registry，现有v1不隐式转换，未发布迁移拒绝启动。认证RPC使用调用端真实等待预算，不另设固定响应头期限；只读全档案审计断开可取消，业务写入仍保留原回执语义。Web鉴权、24小时链接与端口持久化保持。当前态独立临时SSE不制造业务游标。"
+      description "本机认证HTTP常驻单实例；正常停机排空 accepted requests，不强杀、不并起。新空数据根在独占服务锁内创建packed格式及v2机器registry，现有v1不隐式转换，未发布迁移拒绝启动。认证RPC使用调用端真实等待预算，不另设固定响应头期限；只读全档案审计断开可取消，业务写入仍保留原回执语义。Web鉴权、24小时链接与端口持久化保持。当前态独立临时SSE不制造业务游标。 嵌入授权只接受区别于服务自身的精确IPv4回环HTTP来源，仅对该来源放宽frame-ancestors，随签发链接到期，活动授权上限128个。"
       metadata {
         harness_id "c6250000-0000-4000-8000-000000000002"
         brief "本机单实例服务、版本化数据根初始化、RPC及Web读写隔离。"
         source "fact"
         status "verified"
         evidence "d6250000-0000-4000-8000-000000000003 d6250000-0000-4000-8000-000000000016 0e67a30f-f14f-43b0-9fe7-9a7ab414c9d5 4eeb09b0-6fc6-4ef1-b5bd-6dcec624f049"
-        version "11"
+        version "12"
       }
       webAccess = component "本机网页授权 · web-access.ts" {
         description "按用户数据根持久保存签名密钥和首选回环端口。CLI优先签发22字符短码；web-links.sqlite保存按密钥和回环地址绑定的摘要、目标和绝对期限，按期清理，兼容原签名长链接。Cookie独立签名并使用原期限，浏览器已有较晚的有效授权时复用。正常重启保留地址与授权，目标篡改与跨实例根验证失败。"
