@@ -39,7 +39,7 @@ const descriptions: Record<string, string> = {
   'serve start': 'Start/reuse the correct loopback-only service; foreground mode stays attached.',
   'serve status': 'Inspect this data root service without selecting a worktree.',
   'serve stop': 'Stop this data root service; retain committed work.',
-  'web open': 'Return a Web sign-in URL for the resident service; open the browser unless --no-open is supplied.',
+  'web open': 'Return a Web sign-in URL for the resident service; open the browser unless --no-open is supplied. --embed-origin with --no-open grants embedding to one exact local HTTP origin.',
   'model validate': 'Validate the current LikeC4 model without editing or marking source as synchronized.',
   'model maintain': 'Prepare current-agent guidance to supplement, revise or rebuild the model and views; inspect model/view coverage without scanning source or editing project files. Default mode: supplement.',
   gc: 'Preview rebuildable derived-data cleanup by default; never purge history or user skills.',

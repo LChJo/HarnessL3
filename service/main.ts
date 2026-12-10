@@ -9,7 +9,7 @@ import { canonicalJson, digest, parseJsonStrict } from '../core/json.js'
 import { asHarnessError, HarnessError } from '../core/errors.js'
 import { resolveDataRoot } from '../core/environment.js'
 import { PACKAGE_ROOT, PACKAGE_BUILD } from '../core/package.js'
-import { validateRpcRequest } from '../cli/args.js'
+import { validateEmbedOrigin, validateRpcRequest } from '../cli/args.js'
 import { processAlive, removeOwnedFile, validateServiceFile, type ServiceDescriptor } from './controller.js'
 import { resolveInside, safeRelative } from '../core/paths.js'
 import { validateUuid } from '../cli/args.js'
@@ -64,6 +64,7 @@ export async function startServer(dataRoot: string, port = 0, onReady?: (record:
   const drainWaiters: (() => void)[] = []
   let webAccess!: Awaited<ReturnType<typeof loadWebAccess>>
   const streams = new Set<ServerResponse>()
+  const embeddings = new Map<string, { origin: string; expires: number }>()
   const bearer = (request: IncomingMessage) => secureEqual(request.headers.authorization ?? '', 'Bearer ' + token)
   let finish: (() => void) | undefined
   let rejectFinish: ((error: unknown) => void) | undefined
@@ -107,7 +108,16 @@ export async function startServer(dataRoot: string, port = 0, onReady?: (record:
         if (draining) return json(response, { error: 'Service draining' }, 503)
         const hasBody = Number(request.headers['content-length']) > 0 || request.headers['transfer-encoding']
         const target = hasBody ? linkTarget(await body(request)) : {}
-        return json(response, request.headers['x-harness-link-format'] === 'short-v1' ? webAccess.issueShort(record.url, target) : webAccess.issue(record.url, target))
+        const embedOrigin = request.headers['x-harness-embed-origin']
+        const origin = embedOrigin === undefined ? undefined : validateEmbedOrigin(String(embedOrigin))
+        if (origin && origin === record.url) throw new HarnessError('INVALID_ARGUMENT', 'Embedding requires a distinct local origin')
+        const issued = request.headers['x-harness-link-format'] === 'short-v1' ? webAccess.issueShort(record.url, target) : webAccess.issue(record.url, target)
+        if (!origin) return json(response, issued)
+        for (const [key, value] of embeddings) if (value.expires <= Date.now()) embeddings.delete(key)
+        if (embeddings.size >= 128) throw new HarnessError('BUSY', 'Too many active embedding grants')
+        const embedPath = '/embed/' + randomBytes(16).toString('hex')
+        embeddings.set(embedPath, { origin, expires: Date.parse(issued.expiresAt) })
+        return json(response, { ...issued, embedPath })
       }
       if (endpoint.pathname === '/session' && request.method === 'POST') {
         if (request.headers.origin !== record.url) return json(response, { error: 'Forbidden origin' }, 403)
@@ -191,11 +201,13 @@ export async function startServer(dataRoot: string, port = 0, onReady?: (record:
       }
       if (request.method !== 'GET') return json(response, { error: 'Not found' }, 404)
       // Compiled offline UI replaces the M1 empty-state shell during Web integration.
-      if (endpoint.pathname === '/') {
+      if (endpoint.pathname === '/' || endpoint.pathname.startsWith('/embed/')) {
+        const embedding = embeddings.get(endpoint.pathname)
+        if (endpoint.pathname !== '/' && (!embedding || embedding.expires <= Date.now())) return json(response, { error: 'Embedding grant expired or unknown' }, 404)
         let html: string
         try { html = await readFile(path.join(PACKAGE_ROOT, 'build/web/index.html'), 'utf8') }
         catch (error) { if (!isErrno(error, 'ENOENT')) throw error; html = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HarnessL3</title><style>body{background:#35404d;color:#e0e6ed;font:16px system-ui;padding:4rem}h1{font-size:24px}p{color:#9eacbf}</style><h1>HarnessL3</h1><p>项目上下文 · 使用 web open 打开已登记的工作区。</p></html>' }
-        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' }); response.end(html); return
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors " + (embedding?.origin ?? "'none'"), 'x-content-type-options': 'nosniff' }); response.end(html); return
       }
       if (endpoint.pathname.startsWith('/assets/')) {
         let file: string

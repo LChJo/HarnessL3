@@ -181,10 +181,11 @@ export async function runCli(args: string[]): Promise<void> {
       if (request.operation === 'web open' && response.ok) {
         const target = { worktree: response.target?.worktreeId, task: flag(request, 'task') }
         const session = await fetch(record.url + '/browser-session', { method: 'POST',
-          headers: { authorization: 'Bearer ' + record.token, 'x-harness-protocol': '1', 'x-harness-link-format': 'short-v1', 'content-type': 'application/json' },
+          headers: { authorization: 'Bearer ' + record.token, 'x-harness-protocol': '1', 'x-harness-link-format': 'short-v1', 'content-type': 'application/json',
+            ...(flag(request, 'embed-origin') ? { 'x-harness-embed-origin': flag(request, 'embed-origin')! } : {}) },
           body: JSON.stringify(target), signal: cancellation.signal })
         if (!session.ok) throw new HarnessError('SERVICE_CONFLICT', 'Could not create a local browser session')
-        const { code, format, expiresAt, browserSessionTtlMs, oneTime } = await session.json() as { code: string; format?: string; expiresAt: string; browserSessionTtlMs: number; oneTime: boolean }
+        const { code, format, expiresAt, browserSessionTtlMs, oneTime, embedPath } = await session.json() as { code: string; format?: string; expiresAt: string; browserSessionTtlMs: number; oneTime: boolean; embedPath?: string }
         if (oneTime !== false || typeof code !== 'string' || typeof expiresAt !== 'string' || typeof browserSessionTtlMs !== 'number') {
           throw new HarnessError('SERVICE_CONFLICT', 'Restart the local service to create a 24-hour Web access link')
         }
@@ -196,7 +197,9 @@ export async function runCli(args: string[]): Promise<void> {
           if (target.worktree) parameters.set('worktree', target.worktree)
           if (target.task) parameters.set('task', target.task)
         }
-        const url = record.url + '/#' + parameters
+        if (flag(request, 'embed-origin') && (typeof embedPath !== 'string' || !/^\/embed\/[a-f0-9]{32}$/.test(embedPath)))
+          throw new HarnessError('SERVICE_CONFLICT', 'The resident service does not support authorized embedding; restart the updated service')
+        const url = record.url + (flag(request, 'embed-origin') ? embedPath : '/') + '#' + parameters
         const opened = !request.flags['no-open']
         if (opened) {
           try { await openBrowser(url, cancellation.signal) } catch { throw new HarnessError('BROWSER_OPEN_FAILED', 'Could not open a browser; copy the URL from details', { url }) }

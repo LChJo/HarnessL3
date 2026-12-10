@@ -22,7 +22,7 @@ export const commands: Record<string, CommandDefinition> = {
   'agent unbind': { count: 1 }, 'agent status': { count: 0, flags: ['binding'] },
   'sync status': { count: 0 }, 'sync verify': { count: 0, flags: ['file'], required: ['file'] },
   'serve start': { count: 0, flags: ['port', 'foreground'] }, 'serve status': { count: 0 }, 'serve stop': { count: 0 },
-  'web open': { count: 0, flags: ['task', 'no-open'] }, 'model validate': { count: 0 },
+  'web open': { count: 0, flags: ['task', 'no-open', 'embed-origin'] }, 'model validate': { count: 0 },
   'model maintain': { count: 0, flags: ['mode'] },
   gc: { count: 0, flags: ['dry-run', 'apply'] }, 'migrate prototype': { count: 0, flags: ['from', 'dry-run', 'apply'], required: ['from', 'worktree'] },
 }
@@ -82,6 +82,10 @@ export function parseArgs(args: string[], cwd = process.cwd()): CommandRequest {
   if (operation === 'history list' && flags.from && flags.to && String(flags.from) > String(flags.to)) throw new HarnessError('INVALID_ARGUMENT', 'from must not be after to')
   if (flags['dry-run'] && flags.apply) throw new HarnessError('INVALID_ARGUMENT', '--dry-run and --apply are mutually exclusive')
   if (flags['data-dir'] && !path.isAbsolute(String(flags['data-dir']))) throw new HarnessError('INVALID_ARGUMENT', '--data-dir must be absolute')
+  if (flags['embed-origin']) {
+    validateEmbedOrigin(String(flags['embed-origin']))
+    if (!flags['no-open']) throw new HarnessError('INVALID_ARGUMENT', '--embed-origin requires --no-open')
+  }
   if (flags['log-file'] && !path.isAbsolute(String(flags['log-file']))) throw new HarnessError('INVALID_ARGUMENT', '--log-file must be absolute')
   if (flags.agent && !['codex', 'claude-code'].includes(String(flags.agent))) throw new HarnessError('INVALID_ARGUMENT', 'Unsupported agent')
   if (flags.mode) {
@@ -92,6 +96,15 @@ export function parseArgs(args: string[], cwd = process.cwd()): CommandRequest {
   if (operation === 'task read' && !flags.file && !flags.skill) throw new HarnessError('INVALID_ARGUMENT', 'Provide --file or --skill for archived file reads')
   if (operation === 'task select' && flags.skill && !flags.reason) throw new HarnessError('INVALID_ARGUMENT', 'Provide --reason for the requested skills, or use --file for individual reasons')
   return { operation, positionals, flags, requestId: String(flags['request-id'] ?? randomUUID()), cwd: path.resolve(cwd) }
+}
+
+/** Accept only the exact IPv4 loopback origin of the embedding host. */
+export function validateEmbedOrigin(value: string): string {
+  let origin: URL
+  try { origin = new URL(value) } catch { throw new HarnessError('INVALID_ARGUMENT', 'Invalid embed origin') }
+  if (origin.origin !== value || origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port)
+    throw new HarnessError('INVALID_ARGUMENT', 'Embed origin must be an explicit IPv4 loopback HTTP origin')
+  return value
 }
 
 export function validateRpcRequest(value: unknown): CommandRequest {
