@@ -13,7 +13,7 @@
         "scannerVersion": { "enum": ["source-scanner/1", "directory-scanner/1"] },
         "candidateSet": { "enum": ["head-index-and-untracked", "filesystem"] },
         "pathOrder": { "const": "utf16-code-unit" }, "ruleDialect": { "const": "posix-glob-v1" }, "caseSensitive": { "const": true },
-        "includePatterns": { "const": ["**"] }, "fixedExcludePrefixes": { "const": [".git", ".harness"] },
+        "includePatterns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }, "fixedExcludePrefixes": { "const": [".git", ".harness"] },
         "projectExcludePatterns": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
         "gitIgnoreMode": { "enum": ["untracked-only", "directory-files"] }, "gitIgnoreRevision": { "$ref": "common.schema.json#/$defs/sha256" },
         "skillRootExcludePrefixes": { "type": "array", "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/relativePath" } },

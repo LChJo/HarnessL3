@@ -402,3 +402,24 @@ test('TC12 unused Git filter drivers do not reject ordinary source scans and aut
   assert.equal(normalizedStatus.sourceVersion.status, native.trim() ? 'dirty' : 'clean');
   assert.equal(normalizedStatus.manifest.content.entries.find((entry) => entry.path === 'README.md').contentHash, sha256('Original bytes\r\n'));
 });
+
+test('TC07 configured include patterns bound the source scope and keep the default policy revision', async (t) => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.checkout, 'modeled'), { recursive: true });
+  await writeFile(path.join(f.checkout, 'modeled', 'kept.ts'), 'kept\n');
+  await mkdir(path.join(f.checkout, 'unmodeled'), { recursive: true });
+  await writeFile(path.join(f.checkout, 'unmodeled', 'skipped.ts'), 'skipped\n');
+  const complete = await f.scan();
+  assert.deepEqual(complete.manifest.content.entries.map((entry) => entry.path), ['README.md', 'modeled/kept.ts', 'unmodeled/skipped.ts']);
+  assert.deepEqual(complete.policy.content.includePatterns, ['**']);
+  const scoped = await f.scan(await f.configure({ ...f.config, source: { excludePatterns: [], includePatterns: ['modeled', 'README.md'] } }));
+  assert.deepEqual(scoped.manifest.content.entries.map((entry) => entry.path), ['README.md', 'modeled/kept.ts']);
+  assert.deepEqual(scoped.policy.content.includePatterns, ['README.md', 'modeled']);
+  assert.notEqual(scoped.sourceScanRevision, complete.sourceScanRevision);
+  assert.equal(scoped.sourceVersion.status, 'dirty');
+  const excluded = await f.scan(await f.configure({ ...f.config, source: { excludePatterns: ['modeled'], includePatterns: ['modeled', 'README.md'] } }));
+  assert.deepEqual(excluded.manifest.content.entries.map((entry) => entry.path), ['README.md']);
+  const invalid = await f.scan(await f.configure({ ...f.config, source: { excludePatterns: [], includePatterns: ['!modeled'] } }));
+  assert.equal(invalid.sourceVersion.status, 'unknown');
+  assert.equal(invalid.diagnostics[0].code, 'SOURCE_PATTERN_INVALID');
+});

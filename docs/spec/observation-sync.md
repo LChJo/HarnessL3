@@ -1,5 +1,7 @@
 # 只读日志观测与源码同步
 
+v0.64（2026-12-10，用户授权联合规格）：采集性能与 pending 语义修订。采集：两遍条目捕获改为有界并发（默认 8，超过 16 MiB 的文件串行读取），候选超过 1000 时 `git status` 改为整工作区一次查询后按范围过滤，祖先目录在一遍内只读一次并在该遍结束后重新读取（变为链接或被替换则该遍以 `SOURCE_SCAN_RACE` 失败并重扫）；未跟踪发现在分类和下钻前仍逐项重新检查祖先，不使用缓存。verify：只在提交队列内做一次完整采集，proof 绑定、采集起始 epoch 和采集 generation 的比较保留。pending：只增加与上一份完整 manifest 相比字节或条目类型变化的路径；策略变化，或没有字节变化的 Git 版本/状态变化，仍重挂整个范围；覆盖缺口（租约到期、服务重启、watcher 错误、Git 状态、配置、身份、状态库错误、未知事件）设置 `unattested:true` 与 `unattestedReason`，在一次成功 verify 之前 state 保持 pending，即使 pending 路径为空。范围：`source.includePatterns` 可选，语义与 `excludePatterns` 相同，未配置时策略编码与摘要不变。`sync status` 与 `sync verify` 回执增加 `unattested`、`unattestedReason` 和 `sourceScope`。两遍原字节核验、不跟随链接、严格 CAS 和旧历史不变。
+
 Windows Git 通知修正（2026-12-09）：`git fetch` 即使没有新提交，也可能触发 `.git`、`.git/objects` 和 `.git/refs/remotes` 下的目录 `change` 通知。只有确认该路径是普通目录时，才忽略这些伴随通知。实际 Git 状态文件、目录重命名、未知通知、显式证据和其他平台的通知保持原有失效规则；Windows Git 路径按大小写等价处理。完整扫描和 CAS 不变。`SYNC_RACE` 的 `recovery.path` 记录最近可定位的失效路径，未知时为 `null`；`recentInvalidations` 最多保存 8 条内存观测，不代表完整事件历史。失败回执继续保留原始诊断。
 
 v0.57（本机已实施）：普通来源通知仅递增失效代次、合并内存待核验集合并发送限频临时freshness更新，不写不可变历史。无法确认/超限改为`pendingWorkspace:true`，仅显式完整捕获解析实际路径；分类最多32个在途，增量每批128路径，额外未知路径预算4096，超过保守pending。显式同步操作取得5分钟空闲租约，不周期完整扫描，覆盖失效或空闲释放后旧声明失效；当前状态由SQLite替换，状态库损坏不可清pending。loose兼容根上若旧写者在本程序checkpoint之后追加更低代次的journal，restore与状态投影取已签发的最高代次并保守失效（CURRENT_STATE_EPOCH_REGRESSED），不回滚核验义务。verified/source/proof的完整原字节及CAS仍执行；`sync verify`保留原声明、回执与依据，status不是永久业务事件。无活动显式日志绑定不轮询；浏览不续期、不启动观察。具体测试及尚未通过范围见STATUS。
@@ -173,7 +175,7 @@ watcher 收到有效源码变化立即递增该 worktree 的单调 `sourceEpoch`
 }
 ```
 
-includePatterns 固定 `["**"]`，不是首版用户选项。projectExcludePatterns 从配置的 source.excludePatterns 去重后按 UTF-16 码元排序；使用根锚定、区分大小写的受限 posix-glob-v1：`*` 匹配单路径段内零或多个字符，`**` 匹配零或多个字符且可跨 `/`，`?` 匹配单个非 `/` Unicode 码点；`**/` 匹配零或多个完整目录段，因此 `src/**/test.ts` 也匹配 `src/test.ts`。点文件参与。模式匹配完整相对路径；目录匹配排除其所有后代。禁止 `!` 反向规则、字符类、花括号、反斜杠、路径上跳和绝对模式；规则只排除，任何一条命中即排除。不得把它解释成完整 Git wildmatch。fixedExcludePrefixes 和 skillRootExcludePrefixes 为字面目录前缀：只匹配该路径本身或 `/` 后代，不解析成 glob。
+includePatterns 默认 `["**"]`；项目可在 `.harness/project.json` 的 `source.includePatterns` 配置根锚定模式，路径本身或其任一祖先匹配任一模式才进入范围，配置值去重后按 UTF-16 码元排序。projectExcludePatterns 从配置的 source.excludePatterns 去重后按 UTF-16 码元排序；使用根锚定、区分大小写的受限 posix-glob-v1：`*` 匹配单路径段内零或多个字符，`**` 匹配零或多个字符且可跨 `/`，`?` 匹配单个非 `/` Unicode 码点；`**/` 匹配零或多个完整目录段，因此 `src/**/test.ts` 也匹配 `src/test.ts`。点文件参与。模式匹配完整相对路径；目录匹配排除其所有后代。禁止 `!` 反向规则、字符类、花括号、反斜杠、路径上跳和绝对模式；规则只排除，任何一条命中即排除。不得把它解释成完整 Git wildmatch。fixedExcludePrefixes 和 skillRootExcludePrefixes 为字面目录前缀：只匹配该路径本身或 `/` 后代，不解析成 glob。
 
 技能根先按 [存储路径守卫](storage.md#2-目录与文件职责) 解析；位于本 worktree 内时，skillRootExcludePrefixes 保存其 proper-descendant 相对路径，多个有效根去重排序；外部根保存为空数组，不写机器绝对路径。普通技能字节改动不改变策略，根位置改变了有效内部排除前缀时才改变 sourceScanRevision；纯外部根换位由技能目录定位处理。数据根必须在所有登记 worktree 之外，因此不需要向扫描策略混入其机器绝对路径。`.git`、`.harness` 以及解析后的内部技能根均硬排除，项目模式不能将其重新纳入。
 
@@ -237,11 +239,11 @@ paths 为目标工作区内 POSIX 相对路径，entities 为模型稳定 UUID�
 服务执行以下校验与 CAS：
 
 1. 解析 proof 与目标；来源不得 unknown，scope 必须明确本次核验范围，不能把仅一文件的核验发布为整工作区已同步。scope 超出项目/引用不存在返回明确错误；提交局部范围可以保留其核验结果，未覆盖变化仍待核验。
-2. 扫描当前来源和策略，解析/校验当前模型及证据引用格式；核对 expectedSourceVersion、expectedModelRevision、sourceEpoch 与当前值。若与 task 开始时模型不同，同步校验针对当前提交的 proof，旧任务读取绑定仍不被重写。
+2. 在 worktree 写队列内扫描一次当前来源和策略，解析/校验当前模型及证据引用格式；核对 expectedSourceVersion、expectedModelRevision、sourceEpoch 与当前值，并核对采集起始 epoch 与采集期间 generation 未变。若与 task 开始时模型不同，同步校验针对当前提交的 proof，旧任务读取绑定仍不被重写。
 3. `updated` 表示调用方声明已更新受影响上下文；`no-semantic-change` 表示声明核验后无需语义修改。两者仍需合法模型、来源一致、scope 覆盖及 checks 全部 passed；失败/未知 checks 或 `unresolved` 均不能变 verified。
    当前模型成功加载时的证据诊断同样保留在同步状态。被当前对象/关系引用的本地证据若 changed/missing/unreadable，其路径保持待核验；proof 的路径或实体范围命中该异常时返回 `SYNC_UNRESOLVED`，全 passed 的调用方声明不能清除此机械异常。未命中的局部 proof 可以保存，工作区仍 pending；未被当前实体引用的证据记录只保留诊断。自动检查 `referenced-evidence` 与调用方 checks 分开，不改写人工 status 或以哈希替代语义审核。
    路径范围使用声明路径和边界检查后的真实路径匹配证据及待核验项；Windows大小写等价路径一致处理，POSIX大小写不同的路径仍独立。通过其它工作区内链接进入同一文件也不能绕过证据异常；清理pending使用同一范围规则，不能因别名保留已核验项或清除无关路径。
-4. 完成校验后进入 worktree 写队列，再核查实际来源指纹、模型版本、策略和 epoch，不仅比较缓存；通过才提交 proof、自动校验结果和验证到的版本/扫描时点。异步期间观察到新变更则拒绝旧 proof，保留 pending 并返回最新版本供重做，不能用最后写入者覆盖新状态。提交后检测到的变化立即使该 proof 成为历史核验点，不继续标当前 verified。
+4. 采集在写队列内完成并与 proof 绑定比较，不使用缓存结果；通过才提交 proof、自动校验结果和验证到的版本/扫描时点，同时清除 `unattested`。异步期间观察到新变更则拒绝旧 proof，保留 pending 并返回最新版本供重做，不能用最后写入者覆盖新状态。提交后检测到的变化立即使该 proof 成为历史核验点，不继续标当前 verified。
 
 scope 可核验一部分变化：保存局部 proof，但只有所有待核验路径均被覆盖且当前版本/epoch 一致，工作区才是 verified；剩余范围继续 pending。语义影响范围由提交者声明并记录，不伪装成服务已经自动理解。路径/哈希匹配、模型有效、测试通过分别显示，自动校验结果和调用方语义声明分开保存。
 

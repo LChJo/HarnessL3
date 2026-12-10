@@ -1,5 +1,29 @@
 # 正式首版实施状态
 
+## v0.64 同步性能与增量核验（2026-12-10）
+
+用户授权[联合规格](SYNC_PERFORMANCE_SPEC.md)并确认 D-A 至 D-D。本轮只验证 Windows 本地候选（Node.js 24.22.3，git 2.51.0.windows.1）。
+
+Joi-pi 工作区（7,192 个条目）直接调用 `scanSource` 的实测：
+
+| 项 | 优化前 | 当前 |
+| --- | ---: | ---: |
+| 单次完整采集 | 38.3–40.9 秒 | 6.9–7.4 秒 |
+| `lstat` 调用 | 约 280,000 | 约 106,000 |
+| `check-ignore` 进程 | 64 | 22 |
+
+实现：
+
+- 采集：两遍条目捕获有界并发（默认 8，超过 16 MiB 的文件串行）；候选超过 1000 时整工作区一次 `git status`；祖先目录每遍只读一次，遍末重新读取，变为链接或被替换则该遍以 `SOURCE_SCAN_RACE` 失败；未跟踪发现保持逐项检查祖先；`ignore` 查询批次由 32 个目录提高到 512 个目录，stdin 上限仍为 64 KiB；源码条目读取不再做 realpath（祖先检查和文件身份检查不变）。
+- verify：提交队列内一次完整采集。
+- pending：只增加字节或条目类型变化的路径；策略变化或无字节变化的 Git 版本/状态变化仍重挂整个范围；覆盖缺口设置 `unattested` 与 `unattestedReason`，成功 verify 清除。
+- 范围：`source.includePatterns` 可选配置；未配置项目策略摘要不变。
+- 回执：`unattested`、`unattestedReason`、`sourceScope`；帮助文本补充采集与 pending 语义。
+
+测试：新增 4 项失败测试（include 范围、字节变化 pending、覆盖缺口 unattested、重启 unattested），实现前均失败、实现后通过。`TC08 verification rechecks source inside the shared commit queue` 保持通过；`repeated no-op fetches` 的采集次数断言由 2 改为 1。定向回归通过：`source.test.mjs` 21 通过 1 平台跳过，`source-batching` 与 `source-observation` 30 通过 1 跳过，`freshness.test.mjs` 48 通过，`sync-cli`、`directory-workspace`、`foundation`、`contract-diagnostics`、`receipt-budget`、`current-state`、`git-project`、`model-maintenance` 共 49 通过。契约校验 14 个 Schema、17 个示例、42 个反例通过。
+
+完整 `tests/v1` 全量（`node scripts/v1/test-runner.mjs --formal`）：432 项，428 通过、4 平台跳过、0 失败。未运行：Linux/macOS、Web 构建、全局安装、三平台门禁与发布。Joi-pi 侧 P1–P6 尚未实施。
+
 ## Windows Git fetch 同步竞态修正（2026-12-09）
 
 在 Windows（Node.js 24.22.3）的临时 Git 仓库中复现了无更新的 `git fetch`：除 `FETCH_HEAD` 和锁文件外，监听器还收到 `.git`、`.git/objects` 和远端 refs 目录的 `change` 通知。旧实现误把这些伴随通知当成覆盖缺口，导致 `SYNC_RACE`。当前候选仅过滤 Windows 上确认是普通目录的此类通知，保留真实 Git 状态文件、目录重命名、未知覆盖缺口、证据变化及严格 CAS。竞态回执增加最近失效路径和最多 8 条观测。

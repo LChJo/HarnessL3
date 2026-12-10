@@ -177,9 +177,9 @@ async function configSnapshot(root: string): Promise<{ config: ProjectConfig; by
   catch { throw new HarnessError('INVALID_JSON', 'JSON file is not valid UTF-8', { file: configPath }); }
   const config = validateContract<ProjectConfig>('project-config', parseJsonStrict(text));
   if (!config.name.trim()) throw new HarnessError('SCHEMA_INVALID', 'Project name must contain visible text.');
-  for (const pattern of config.source.excludePatterns) {
+  for (const pattern of [...config.source.excludePatterns, ...(config.source.includePatterns ?? [])]) {
     if (/(?:^|\/)\.{1,2}(?:\/|$)/.test(pattern) || /[!\[\]{}\u0000-\u001f]/.test(pattern) || pattern.endsWith('/') || pattern.includes('//')) {
-      throw new HarnessError('SCHEMA_INVALID', 'Source exclusions use root-anchored posix-glob-v1 patterns.', { pattern });
+      throw new HarnessError('SCHEMA_INVALID', 'Source scope patterns use root-anchored posix-glob-v1 patterns.', { pattern });
     }
   }
   return { config, bytes };

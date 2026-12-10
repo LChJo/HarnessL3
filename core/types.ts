@@ -2,7 +2,7 @@ export interface Target { projectId: string; worktreeId: string }
 export interface SourceVersion { head: string | null; treeHash: string | null; status: 'clean' | 'dirty' | 'unversioned' | 'unknown' }
 export interface Binding extends Target { modelRevision: string; catalogRevision: string; sourceVersion: SourceVersion; sourceScanRevision: string | null; mode?: 'snapshot' | 'verified' }
 export interface Diagnostic { message: string; code?: string; file?: string; line?: number; column?: number; severity?: 'error' | 'warning'; evidenceId?: string }
-export interface ProjectConfig { schemaVersion: 1; projectId: string; name: string; source: { excludePatterns: string[] }; skills?: { root: string } }
+export interface ProjectConfig { schemaVersion: 1; projectId: string; name: string; source: { excludePatterns: string[]; includePatterns?: string[] }; skills?: { root: string } }
 export type WorkspaceKind = 'git' | 'directory';
 export interface ProjectRecord { id: string; name: string; kind?: WorkspaceKind; gitCommonDir: string | null; active: boolean; configPath: string; gitRepository?: string; gitCommonDirs?: string[]; configProjectIds?: string[]; memberProjectIds?: string[] }
 export interface WorktreeRecord { id: string; projectId: string; kind?: WorkspaceKind; root: string; gitCommonDir: string | null; branch: string | null; available: boolean; active: boolean; config?: ProjectConfig; configProjectId?: string }

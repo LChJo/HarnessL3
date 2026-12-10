@@ -33,6 +33,8 @@ function referencedEvidenceProblems(model: ModelSnapshot): Diagnostic[] {
   return model.diagnostics.filter(item => item.evidenceId && referenced.has(item.evidenceId) && evidenceFailures.has(item.code ?? ''));
 }
 type FreshnessKind = 'unknown' | 'pending' | 'verifying' | 'verified' | 'failed';
+/** Why the watcher could not attribute an interval; a new declaration is required before verified. */
+export type UnattestedReason = 'service-restart' | 'lease-expired' | 'watcher-error' | 'git-state' | 'config-changed' | 'identity-changed' | 'state-store-error' | 'unknown-event';
 interface SourceReferences { manifest: string; policy: string; ignoreRules: string; ruleBytes: string }
 interface CompleteSource { sourceVersion: SourceVersion; sourceScanRevision: string; references: SourceReferences }
 export interface FreshnessState {
@@ -40,6 +42,7 @@ export interface FreshnessState {
   sourceScanRevision: string | null; modelRevision: string | null; attemptedModelRevision: string | null;
   modelState: 'unknown' | 'parsing' | 'valid' | 'invalid'; pendingPaths: string[]; modelPending: boolean; scanPending: boolean;
   pendingWorkspace?: boolean;
+  unattested?: boolean; unattestedReason?: UnattestedReason;
   proofId: string | null; verifiedAt: string | null; lastCheckedAt: string | null; diagnostics: Diagnostic[];
   lastCompleteSource: CompleteSource | null; lastValidModelSnapshotHash: string | null;
   sourceObservation?: SourceObservation;
@@ -130,9 +133,14 @@ export class FreshnessManager {
   ready(): Promise<void> { return this.loading ??= this.restore(); }
   currentState(): FreshnessState { this.materializePending(); return structuredClone(this.state); }
   currentModel(): ModelSnapshot | null { return structuredClone(this.observedModel); }
-  metrics() { this.syncPendingSet(); return { ...this.counters, activeLease: !!this.activeSkillsRoot && !!this.timer, watcher: !!this.watcher, pendingWorkspace: this.state.pendingWorkspace === true, pendingPaths: this.pendingSet.size, dirtyPaths: this.dirtyPaths.size, classifiers: this.classifiers.size, backgroundRunning: !!this.running }; }
+  metrics() { this.syncPendingSet(); return { ...this.counters, activeLease: !!this.activeSkillsRoot && !!this.timer, watcher: !!this.watcher, pendingWorkspace: this.state.pendingWorkspace === true, unattested: this.state.unattested === true, pendingPaths: this.pendingSet.size, dirtyPaths: this.dirtyPaths.size, classifiers: this.classifiers.size, backgroundRunning: !!this.running }; }
+  /** Effective source scope of the last complete capture; null before the first one. */
+  scope(): { includePatterns: string[]; excludePatterns: string[] } | null {
+    const policy = this.lastScan?.policy?.content;
+    return policy ? { includePatterns: [...policy.includePatterns], excludePatterns: [...policy.projectExcludePatterns] } : null;
+  }
   /** Registration changed adapters; retained observations are no longer a current proof. */
-  identityChanged(): void { this.identityGeneration++; this.gap(); }
+  identityChanged(): void { this.identityGeneration++; this.gap(undefined, 'identity-changed'); }
   /** Persist invalidation before an explicit identity repair can restore old bytes. No source scan. */
   async identityRepairPending(): Promise<void> {
     await this.ready();
@@ -228,7 +236,7 @@ export class FreshnessManager {
     if (headers.length || checkpoint) {
       // Every returned status/verification binding has a committed epoch. A
       // downtime gap invalidates even a declaration whose bytes reverted.
-      this.gap();
+      this.gap(undefined, 'service-restart');
       this.state.modelState = 'unknown';
     }
   }
@@ -295,7 +303,7 @@ export class FreshnessManager {
       // creates a committed verification record.
       const seq = this.archive.seq;
       try { await this.stateStore.save({ seq, state: captured, source: this.lastScan, model: this.observedModel }); }
-      catch (error) { this.gap(); this.state.state = 'unknown'; throw error; }
+      catch (error) { this.gap(undefined, 'state-store-error'); this.state.state = 'unknown'; throw error; }
       this.counters.checkpointWrites++;
       this.lastPersistedFacts = this.facts(captured);
       this.notifyObserved();
@@ -340,7 +348,7 @@ export class FreshnessManager {
       // Only explicit live work renews coverage; idle workspaces stop watching.
       this.watcher?.close(); this.watcher = undefined; this.watchHealthy = false;
       this.activeSkillsRoot = undefined;
-      this.gap();
+      this.gap(undefined, 'lease-expired');
     }, this.leaseMs);
     this.timer.unref();
     if (this.watcher) return;
@@ -360,7 +368,7 @@ export class FreshnessManager {
           // explicit synchronization can reattach when the directory returns.
           watcher.close(); this.watcher = undefined; this.watchHealthy = false;
           this.watchDiagnostic = { code: 'SOURCE_WATCH_ERROR', severity: 'warning', message: 'Source watcher coverage is incomplete; refresh synchronization before reviewing changes.' };
-          this.gap(); return;
+          this.gap(undefined, 'watcher-error'); return;
         }
         this.watchEvent(relative, event);
       });
@@ -370,7 +378,7 @@ export class FreshnessManager {
         if (this.closed || this.watcher !== watcher) return;
         this.watcher?.close(); this.watcher = undefined; this.watchHealthy = false;
         this.watchDiagnostic = { code: 'SOURCE_WATCH_ERROR', severity: 'error', message: 'Source watcher coverage is incomplete; refresh synchronization before reviewing changes.' };
-        this.gap();
+        this.gap(undefined, 'watcher-error');
         this.state.state = 'unknown'; this.state.scanPending = true;
         this.state.diagnostics = [this.watchDiagnostic];
         this.notifyObserved();
@@ -392,7 +400,7 @@ export class FreshnessManager {
       if (permission) throw permission;
       const before = this.facts();
       this.watcher?.close(); this.watcher = undefined; this.watchHealthy = false;
-      if (this.watchDiagnostic?.code !== 'SOURCE_ROOT_UNAVAILABLE') this.gap();
+      if (this.watchDiagnostic?.code !== 'SOURCE_ROOT_UNAVAILABLE') this.gap(undefined, 'unknown-event');
       this.watchDiagnostic = { code: 'SOURCE_ROOT_UNAVAILABLE', severity: 'warning', message: 'The registered workspace directory is unavailable. History is preserved; restore the directory and refresh synchronization before reviewing changes.' };
       this.state.state = 'unknown'; this.state.scanPending = true;
       this.state.diagnostics = [this.watchDiagnostic]; this.dirtyPaths.clear();
@@ -432,13 +440,13 @@ export class FreshnessManager {
       // Git locks, reflogs and content-addressed object writes do not select the
       // current version. Keep actual refs, index, HEAD and ambiguous notifications
       // conservative; explicit evidence references take priority over maintenance.
-      if (this.referencePaths.has(key) || (!gitBookkeeping(key) && !this.gitDirectoryChange(relative, key, event))) this.gap(relative);
+      if (this.referencePaths.has(key) || (!gitBookkeeping(key) && !this.gitDirectoryChange(relative, key, event))) this.gap(relative, 'git-state');
       return;
     }
     const referenced = this.referencePaths.get(key);
     if (referenced) this.markReferences(referenced, relative);
     if (prefix('.harness', relative)) {
-      if (relative === '.harness/project.json') { this.gap(relative); return; }
+      if (relative === '.harness/project.json') { this.gap(relative, 'config-changed'); return; }
       if (prefix('.harness/model', relative) || ['.harness/evidence.json', '.harness/aliases.json'].includes(relative)) {
         this.fullRequired = true; this.changeGeneration++; this.modelEventGeneration++; this.state.modelPending = true; this.state.modelState = 'parsing'; this.state.state = 'pending'; this.state.scanPending = true;
         this.recordInvalidation(relative);
@@ -453,12 +461,12 @@ export class FreshnessManager {
     // Keep native Git's last observed directory classification after deletion;
     // checking a missing `build` as a file loses a `build/` ignore rule.
     if (this.lastScan?.ignoredDirectoryPrefixes?.some(ignored => prefix(ignored, relative))) return;
-    if (this.state.pendingWorkspace) { this.gap(relative); return; }
+    if (this.state.pendingWorkspace) { this.gap(relative, 'unknown-event'); return; }
     // One active classification covers a burst on the same unknown path. The
     // classifier checks the path type again before accepting an ignored result
     // so a directory/file replacement cannot invalidate that conclusion.
     if (this.classifiers.has(relative)) return;
-    if (this.classifiers.size >= 32) { this.gap(relative); return; }
+    if (this.classifiers.size >= 32) { this.gap(relative, 'unknown-event'); return; }
     const pending = this.classifyNewPath(relative).finally(() => this.classifiers.delete(relative));
     this.counters.classifiedPaths++;
     this.classifiers.set(relative, pending);
@@ -481,10 +489,10 @@ export class FreshnessManager {
     this.recordInvalidation(observedPath ?? changes[0]);
     if (!this.state.pendingWorkspace) {
       this.mergePendingPaths(changes);
-      if (this.pendingSet.size > this.pendingLimit) this.gap();
+      if (this.pendingSet.size > this.pendingLimit) this.gap(undefined, 'unknown-event');
     }
     if (!this.fullRequired) for (const relative of changes) {
-      if (this.dirtyPaths.size >= 4096) { this.gap(); break; }
+      if (this.dirtyPaths.size >= 4096) { this.gap(undefined, 'unknown-event'); break; }
       this.dirtyPaths.add(relative);
     }
     this.notifyObserved(); this.schedule();
@@ -535,11 +543,11 @@ export class FreshnessManager {
       if (this.worktree.kind === 'directory') {
         if (await isDirectoryPathIgnored(this.worktree.root, relative, directory)) {
           const after = await pathKind();
-          if (after !== initialKind && after !== 'missing') { this.gap(relative); return; }
+          if (after !== initialKind && after !== 'missing') { this.gap(relative, 'unknown-event'); return; }
           if (directory && this.lastScan) this.lastScan.ignoredDirectoryPrefixes = sorted([...(this.lastScan.ignoredDirectoryPrefixes ?? []), relative]);
           return;
         }
-        if (directory) this.gap(relative); else this.markSource([relative]);
+        if (directory) this.gap(relative, 'unknown-event'); else this.markSource([relative]);
         return;
       }
       const environment: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
@@ -547,14 +555,14 @@ export class FreshnessManager {
       try {
         await execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-C', this.worktree.root, 'check-ignore', '--no-index', '--quiet', '--', relative + (directory ? '/' : '')], { env: environment, windowsHide: true });
         const after = await pathKind();
-        if (after !== initialKind && after !== 'missing') { this.gap(relative); return; }
+        if (after !== initialKind && after !== 'missing') { this.gap(relative, 'unknown-event'); return; }
         if (directory && this.lastScan) this.lastScan.ignoredDirectoryPrefixes = sorted([...(this.lastScan.ignoredDirectoryPrefixes ?? []), relative]);
         return;
       } catch (error) {
         if (!(error && typeof error === 'object' && 'code' in error && error.code === 1)) throw error;
       }
-      if (directory) this.gap(relative); else this.markSource([relative]);
-    } catch { this.gap(relative); }
+      if (directory) this.gap(relative, 'unknown-event'); else this.markSource([relative]);
+    } catch { this.gap(relative, 'unknown-event'); }
   }
 
   private recordInvalidation(relative?: string): void {
@@ -569,7 +577,7 @@ export class FreshnessManager {
     }
   }
 
-  private gap(relative?: string): void {
+  private gap(relative?: string, reason: UnattestedReason = 'unknown-event'): void {
     this.counters.coverageGaps++;
     this.fullRequired = true; this.changeGeneration++; this.state.scanPending = true;
     if (this.state.sourceEpoch < Number.MAX_SAFE_INTEGER) this.state.sourceEpoch++;
@@ -577,6 +585,9 @@ export class FreshnessManager {
     // Defer expansion of a whole-workspace gap until an explicit complete
     // capture. Repeated ambiguous events cannot copy the entire path universe.
     this.state.pendingWorkspace = true;
+    // The next complete capture decides which paths changed; until a new declaration succeeds the
+    // workspace stays unattested even when no path changed.
+    this.state.unattested = true; this.state.unattestedReason = reason;
     this.dirtyPaths.clear();
     this.state.state = 'pending'; this.notifyObserved();
   }
@@ -660,16 +671,16 @@ export class FreshnessManager {
     if (validSource) {
       const changes = previous?.manifest && previous.sourceVersion.status !== 'unknown' ? changedSourcePaths(previous, next) : next.manifest!.content.entries.map(entry => entry.path);
       const policyChanged = previous !== null && previous.sourceScanRevision !== next.sourceScanRevision;
-      const versionChanged = previous !== null && !same(previous.sourceVersion, next.sourceVersion);
-      if (previous && (changes.length || policyChanged)) this.state.sourceEpoch++;
-      if (!previous || changes.length || policyChanged || versionChanged) {
+      // A new commit or a clean/dirty transition without byte changes re-pends the whole scope.
+      // Byte changes pend only the changed paths, and a coverage gap is carried by `unattested`.
+      const revisionChanged = previous !== null && changes.length === 0 && (previous.sourceVersion.head !== next.sourceVersion.head || previous.sourceVersion.status !== next.sourceVersion.status);
+      const wholeScope = policyChanged || revisionChanged;
+      if (previous && (changes.length || wholeScope)) this.state.sourceEpoch++;
+      if (!previous || changes.length || wholeScope) {
         this.state.state = 'pending';
-        this.state.pendingPaths = sorted([...this.state.pendingPaths, ...changes, ...(policyChanged || versionChanged ? [...(previous?.manifest?.content.entries.map(entry => entry.path) ?? []), ...next.manifest!.content.entries.map(entry => entry.path)] : [])]);
+        this.state.pendingPaths = sorted([...this.state.pendingPaths, ...changes, ...(wholeScope ? [...(previous?.manifest?.content.entries.map(entry => entry.path) ?? []), ...next.manifest!.content.entries.map(entry => entry.path)] : [])]);
       }
-      if (this.state.pendingWorkspace) {
-        this.mergePendingPaths([...(previous?.manifest?.content.entries.map(entry => entry.path) ?? []), ...next.manifest!.content.entries.map(entry => entry.path)]);
-        this.materializePending();
-      }
+      if (this.state.unattested) this.state.state = 'pending';
       const refs = this.stateStore ? Object.values(this.sourceReferences(next)) : await Promise.all([
         this.archive.snapshot('source-manifest', next.manifest!.content), this.archive.snapshot('source-scan-policy', next.policy!.content),
         this.archive.snapshot('git-ignore-rules', next.ignoreRules!.content), this.archive.snapshot('source-rule-bytes', next.ignoreRuleFiles),
@@ -800,10 +811,12 @@ export class FreshnessManager {
     if (this.closed) throw new HarnessError('BUSY', 'The synchronization manager is stopping.');
     this.activate(skillsRoot);
     this.state.state = 'verifying';
-    const preflight = await this.capture(skillsRoot);
     return this.serial(async () => {
       const repeated = await this.archive.replay<VerifyReceipt>(scope, proof.requestId, proof);
       if (repeated) return this.outcome(repeated.receipt, true, repeated.seq);
+      // One complete capture inside the commit queue. The proof binding, the capture epoch and the
+      // capture generation reject everything that changed since the reviewed status, including
+      // changes the watcher missed, because the capture itself re-reads every byte.
       const current = await this.capture(skillsRoot);
       await Promise.allSettled([...this.classifiers.values()]);
       await this.apply(current);
@@ -811,20 +824,16 @@ export class FreshnessManager {
       const race = (): NonNullable<VerifyReceipt['error']> => {
         const comparisons = [
           ['sourceEpoch', proof.sourceEpoch, this.state.sourceEpoch],
+          ['captureEpoch', proof.sourceEpoch, current.epoch],
           ['sourceVersion', proof.expectedSourceVersion, current.source.sourceVersion],
           ['modelRevision', proof.expectedModelRevision, current.model?.revision ?? null],
           ['captureGeneration', current.generation, this.changeGeneration],
-          ['preflightGeneration', preflight.generation, current.generation],
-          ['preflightEpoch', preflight.epoch, current.epoch],
-          ['preflightSourceVersion', preflight.source.sourceVersion, current.source.sourceVersion],
-          ['sourceScanRevision', preflight.source.sourceScanRevision, current.source.sourceScanRevision],
-          ['preflightModelRevision', preflight.model?.revision ?? null, current.model?.revision ?? null],
         ] as const;
         const cause = !same(proof.expectedSourceVersion, current.source.sourceVersion) ? 'source-version-changed'
           : proof.expectedModelRevision !== current.model?.revision ? 'model-changed' : 'observation-changed';
         const changed = cause === 'source-version-changed' ? 'Files or the Git revision changed'
           : cause === 'model-changed' ? 'The project model or its evidence changed' : 'A new file or Git notification arrived';
-        const recentInvalidations = this.recentInvalidations.filter(item => item.sourceEpoch > proof.sourceEpoch || item.generation > preflight.generation);
+        const recentInvalidations = this.recentInvalidations.filter(item => item.sourceEpoch > proof.sourceEpoch || item.generation > current.generation);
         return { code: 'SYNC_RACE', message: `${changed} after review. Synchronization is still pending. Refresh the current state, review the declared scope, then submit a new declaration.`, details: {
           conflicts: comparisons.filter(([, expected, actual]) => !same(expected, actual)).map(([field, expected, actual]) => ({ field, expected, actual })),
           recovery: {
@@ -844,7 +853,7 @@ export class FreshnessManager {
       let scopedEvidenceProblems = problemsInScope();
       if (!current.model) error = { code: 'MODEL_INVALID', message: 'The current model is invalid; no successful verification was recorded.' };
       else if (current.source.sourceVersion.status === 'unknown' || !current.source.sourceScanRevision || this.state.sourceEpoch >= Number.MAX_SAFE_INTEGER) error = { code: 'SYNC_UNRESOLVED', message: 'The current source scope or invalidation epoch is unknown.' };
-      else if (proof.sourceEpoch !== this.state.sourceEpoch || this.changeGeneration !== current.generation || preflight.generation !== current.generation || !same(proof.expectedSourceVersion, current.source.sourceVersion) || proof.expectedModelRevision !== current.model.revision || preflight.epoch !== current.epoch || !same(preflight.source.sourceVersion, current.source.sourceVersion) || preflight.source.sourceScanRevision !== current.source.sourceScanRevision || preflight.model?.revision !== current.model.revision) {
+      else if (proof.sourceEpoch !== this.state.sourceEpoch || proof.sourceEpoch !== current.epoch || this.changeGeneration !== current.generation || !same(proof.expectedSourceVersion, current.source.sourceVersion) || proof.expectedModelRevision !== current.model.revision) {
         error = race();
       } else {
         try { pathInScope = this.pathScope(await this.validateScope(proof, current.model)); scopeValid = true; scopedEvidenceProblems = problemsInScope(); }
@@ -858,6 +867,7 @@ export class FreshnessManager {
       if (successful) {
         this.materializePending();
         this.state.pendingPaths = this.state.pendingPaths.filter(pending => !pathInScope(pending));
+        delete this.state.unattested; delete this.state.unattestedReason;
         this.state.modelPending = evidenceProblems.length > 0; this.state.scanPending = false;
         this.state.state = this.state.pendingPaths.length || this.state.modelPending ? 'pending' : 'verified';
         if (this.state.state === 'verified') this.state.verifiedAt = this.instant();

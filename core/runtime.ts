@@ -457,9 +457,9 @@ export class Runtime extends EventEmitter {
         let result: unknown, replayed = false
         if (request.operation === 'sync status') {
           const state = await resource.freshness.status(skillsRoot)
-          result = { ...state, modelMaintenance: modelMaintenanceHint(state) }
+          result = { ...state, modelMaintenance: modelMaintenanceHint(state), sourceScope: resource.freshness.scope() }
         }
-        else { const verified = await resource.freshness.verify(request.input, skillsRoot, request.requestId); const { replayed: replay, ...state } = verified; replayed = replay; result = state }
+        else { const verified = await resource.freshness.verify(request.input, skillsRoot, request.requestId); const { replayed: replay, ...state } = verified; replayed = replay; result = { ...state, sourceScope: resource.freshness.scope() } }
         return validateContract<Envelope>('response', { schemaVersion: 1, requestId: request.requestId, target, replayed, ok: true, data: commandResult(request.operation, result) })
       }
       if (request.operation.startsWith('agent ')) {

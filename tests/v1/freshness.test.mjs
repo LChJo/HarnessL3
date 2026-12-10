@@ -290,7 +290,7 @@ test('TC08 repeated no-op fetches during verification preserve the issued Window
     return result;
   });
   const verified = await f.manager.verify(proof(baseline, f.initialized.worktree), f.skillsRoot);
-  assert.equal(capture.mock.callCount(), 2);
+  assert.equal(capture.mock.callCount(), 1, 'verification captures the complete source once inside the commit queue');
   assert.ok(f.manager.metrics().nativeEvents > before, 'real fetch notifications were observed');
   assert.equal(verified.sourceEpoch, baseline.sourceEpoch);
   assert.deepEqual(verified.sourceVersion, baseline.sourceVersion);
@@ -981,4 +981,58 @@ test('TC16 missing freshness archives degrade synchronization while intact archi
   assert.equal(reopened.archive.status, 'recovery-required');
   assert.ok(await reopened.archive.readSnapshot(intactReceipt));
   await assert.rejects(reopened.manager.status(f.skillsRoot), (error) => error?.code === 'ARCHIVE_CORRUPT');
+});
+
+test('TC07 pending lists only byte-changed paths after a tracked edit', async (t) => {
+  const f = await fixture(t, { extraSource: true });
+  const baseline = await f.manager.status(f.skillsRoot);
+  const verified = await f.manager.verify(proof(baseline, f.initialized.worktree), f.skillsRoot);
+  assert.equal(verified.state, 'verified');
+  await settle(f.manager);
+  await writeFile(path.join(f.checkout, 'other.ts'), 'changed other\n');
+  await until(() => f.manager.currentState().sourceEpoch > verified.sourceEpoch, 'tracked edit event');
+  const changed = await f.manager.status(f.skillsRoot);
+  assert.equal(changed.state, 'pending');
+  assert.deepEqual(changed.pendingPaths, ['other.ts']);
+  assert.equal(changed.unattested, undefined);
+  assert.deepEqual(f.manager.scope(), { includePatterns: ['**'], excludePatterns: [] });
+});
+
+test('TC08 a coverage gap without byte changes keeps the workspace unattested until a new declaration', async (t) => {
+  const f = await fixture(t);
+  const baseline = await f.manager.status(f.skillsRoot);
+  const verified = await f.manager.verify(proof(baseline, f.initialized.worktree), f.skillsRoot);
+  assert.equal(verified.state, 'verified');
+  await settle(f.manager);
+  f.manager.gap();
+  const afterGap = await f.manager.status(f.skillsRoot);
+  assert.equal(afterGap.state, 'pending');
+  assert.equal(afterGap.unattested, true);
+  assert.equal(afterGap.unattestedReason, 'unknown-event');
+  assert.deepEqual(afterGap.pendingPaths, []);
+  assert.ok(afterGap.sourceEpoch > verified.sourceEpoch);
+  await assert.rejects(f.manager.verify({ ...proof(verified, f.initialized.worktree), requestId: randomUUID() }, f.skillsRoot), (error) => error?.code === 'SYNC_RACE');
+  const current = await f.manager.status(f.skillsRoot);
+  const declared = await f.manager.verify(proof(current, f.initialized.worktree), f.skillsRoot);
+  assert.equal(declared.state, 'verified');
+  assert.equal(declared.unattested, undefined);
+  assert.deepEqual(declared.pendingPaths, []);
+});
+
+test('TC08 a restarted manager starts unattested and a new declaration clears it', async (t) => {
+  const f = await fixture(t);
+  const baseline = await f.manager.status(f.skillsRoot);
+  const verified = await f.manager.verify(proof(baseline, f.initialized.worktree), f.skillsRoot);
+  assert.equal(verified.state, 'verified');
+  await settle(f.manager);
+  await f.manager.close();
+  const reopened = await f.create({ stateStore: true });
+  const restored = await reopened.manager.status(f.skillsRoot);
+  assert.equal(restored.state, 'pending');
+  assert.equal(restored.unattested, true);
+  assert.equal(restored.unattestedReason, 'service-restart');
+  assert.deepEqual(restored.pendingPaths, []);
+  const declared = await reopened.manager.verify(proof(restored, f.initialized.worktree), f.skillsRoot);
+  assert.equal(declared.state, 'verified');
+  assert.equal(declared.unattested, undefined);
 });

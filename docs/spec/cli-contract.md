@@ -1,5 +1,7 @@
 # CLI 与交换协议 v1
 
+v0.64：`sync status` 与 `sync verify` 结果增加 `unattested`、`unattestedReason` 和 `sourceScope`（生效的 include/exclude 模式，首次完整采集前为 null）。`sync verify` 在提交队列内只做一次完整采集，`SYNC_RACE` 的 `conflicts` 字段为 `sourceEpoch`、`captureEpoch`、`sourceVersion`、`modelRevision`、`captureGeneration`。完整核验、退出码和旧回执不变。
+
 ## 有界回执
 
 v0.63：CLI 接收、核对完整服务封套后，统一处理显示。JSON 封套和退出码保留原语义；小回执保持旧形状。
@@ -154,7 +156,7 @@ v0.59 起生成 `skill-hub/4`：明确实施指令即在已知和委托的范围
 | task close | `taskId`、`closedAt`、`syncStatus`，重复关闭返回原 closedAt |
 | skills list/refresh | `root`、`revision`（无有效目录为 null）、`skills:[]`、`diagnostics:[]`、`checkedAt`、`valid`；非法目录 skills 为空，不拿上次有效目录冒充当前 |
 | agent bind/unbind/status | `bindings:[{id,agent,sessionId,logFile,taskId,state,parserVersion,cursor,coverage}]`；unbind 返回停止后的记录 |
-| sync status/verify | `state`、`sourceEpoch`、`sourceVersion`、`sourceScanRevision`、`modelRevision`、`pendingPaths:[]`、`proofId`（无则 null）；verify 包含声明与自动检查各自结果 |
+| sync status/verify | `state`、`sourceEpoch`、`sourceVersion`、`sourceScanRevision`、`modelRevision`、`pendingPaths:[]`、`proofId`（无则 null）、`unattested`、`unattestedReason`、`sourceScope`；verify 包含声明与自动检查各自结果 |
 | serve start/status/stop | `state:"running"\|"stopped"`、`url`、`instanceId`、`protocolVersion:1`；停止时 url/instanceId 为 null。status另可返回`draining`、`unavailable`或`conflict`，并附`diagnostic:{state,reason?,httpStatus?,systemCode?}`；表示查询完成，不把服务暂时不可达伪报为已停止 |
 | web open | `url`、`cardMarkdown`（与url完全一致的可直接输出卡片）、`opened:boolean`；默认成功为true，--no-open为false。URL优先使用22字符短码，服务保存与初始目标绑定的本机访问授权；兼容既有签名链接，签发后24小时内可反复使用。每次签发分别计算到期时间；访问凭证与CLI连接凭证分离 |
 | model validate | `valid:true`、`modelRevision`、`objectCount`、`relationCount`、`diagnostics:[]`；非法模型用错误封套及 details.diagnostics |

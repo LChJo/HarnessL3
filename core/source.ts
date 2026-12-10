@@ -14,6 +14,13 @@ import type { Diagnostic, ProjectConfig, SourceVersion, WorktreeRecord } from '.
 const execFile = promisify(callbackExecFile);
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 const absent = (error: unknown): boolean => isErrno(error, 'ENOENT') || isErrno(error, 'ENOTDIR');
+// Byte passes read whole files. Bounded concurrency keeps the per-pass wall time low without
+// letting peak memory grow with the largest files in the workspace.
+const SCAN_CONCURRENCY = 8;
+const LARGE_FILE_BYTES = 16 * 1024 * 1024;
+// One whole-worktree `git status` replaces per-batch pathspec invocations above this candidate
+// count; each extra git process costs far more than the stat cache it would save.
+const STATUS_SINGLE_CALL_CANDIDATES = 1000;
 
 export interface SourceEntry { path: string; entryKind: 'file' | 'symlink' | 'deleted'; contentHash: string | null }
 export interface SourceManifest { schemaVersion: 1; kind: 'source-manifest'; content: { entries: SourceEntry[] } }
@@ -25,7 +32,7 @@ export interface SourcePolicy {
   kind: 'source-scan-policy';
   content: {
     scannerVersion: 'source-scanner/1' | 'directory-scanner/1'; candidateSet: 'head-index-and-untracked' | 'filesystem'; pathOrder: 'utf16-code-unit';
-    ruleDialect: 'posix-glob-v1'; caseSensitive: true; includePatterns: ['**']; fixedExcludePrefixes: ['.git', '.harness'];
+    ruleDialect: 'posix-glob-v1'; caseSensitive: true; includePatterns: string[]; fixedExcludePrefixes: ['.git', '.harness'];
     projectExcludePatterns: string[]; gitIgnoreMode: 'untracked-only' | 'directory-files'; gitIgnoreRevision: string;
     skillRootExcludePrefixes: string[]; linkHandling: 'record-readlink-utf8-no-follow'; unsupportedEntryHandling: 'unknown';
   };
@@ -87,9 +94,13 @@ function validatePath(relative: string): string {
   try { return safeRelative(relative); } catch { throw new ScanFailure('SOURCE_PATH_INVALID', 'A source candidate has an unsupported relative path.'); }
 }
 
+// Compiled patterns are reused across candidates; the cache is bounded by the number of distinct configured patterns.
+const compiledPatterns = new Map<string, RegExp>();
 function exclusion(pattern: string): RegExp {
-  try { safeRelative(pattern); } catch { throw new ScanFailure('SOURCE_PATTERN_INVALID', 'Source exclusions must use safe root-relative posix-glob-v1 patterns.'); }
-  if (/[!\[\]{}]/.test(pattern)) throw new ScanFailure('SOURCE_PATTERN_INVALID', 'Source exclusions do not support negation, character classes or brace expansion.');
+  const cached = compiledPatterns.get(pattern);
+  if (cached) return cached;
+  try { safeRelative(pattern); } catch { throw new ScanFailure('SOURCE_PATTERN_INVALID', 'Source scope patterns must use safe root-relative posix-glob-v1 patterns.'); }
+  if (/[!\[\]{}]/.test(pattern)) throw new ScanFailure('SOURCE_PATTERN_INVALID', 'Source scope patterns do not support negation, character classes or brace expansion.');
   let body = '';
   for (let i = 0; i < pattern.length; i++) {
     const character = pattern[i]!;
@@ -102,23 +113,30 @@ function exclusion(pattern: string): RegExp {
     } else if (character === '?') body += '[^/]';
     else body += character.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
   }
-  return new RegExp(`^(?:${body})$`, 'u');
+  const compiled = new RegExp(`^(?:${body})$`, 'u');
+  if (compiledPatterns.size < 512) compiledPatterns.set(pattern, compiled);
+  return compiled;
 }
 
 type ExclusionInput = Pick<ProjectConfig, 'source'> | SourcePolicy | SourcePolicy['content'];
-function settings(input: ExclusionInput, skills: string[] = []): { patterns: string[]; prefixes: string[] } {
-  if ('source' in input) return { patterns: input.source.excludePatterns, prefixes: ['.git', '.harness', ...skills] };
+function settings(input: ExclusionInput, skills: string[] = []): { patterns: string[]; includes: string[]; prefixes: string[] } {
+  if ('source' in input) return { patterns: input.source.excludePatterns, includes: input.source.includePatterns ?? ['**'], prefixes: ['.git', '.harness', ...skills] };
   const content = 'content' in input ? input.content : input;
-  return { patterns: content.projectExcludePatterns, prefixes: [...content.fixedExcludePrefixes, ...content.skillRootExcludePrefixes] };
+  return { patterns: content.projectExcludePatterns, includes: content.includePatterns ?? ['**'], prefixes: [...content.fixedExcludePrefixes, ...content.skillRootExcludePrefixes] };
 }
 
-/** Pure filtering for reconciliation/watchers; it does not establish a read. */
+/**
+ * Pure filtering for reconciliation/watchers; it does not establish a read.
+ * A path belongs to the scope when it or one of its ancestors matches a configured include pattern
+ * and no fixed prefix or exclude pattern removes it.
+ */
 export function isSourcePathIncluded(relative: string, input: ExclusionInput, skillRootExcludePrefixes: string[] = []): boolean {
   validatePath(relative);
-  const { patterns, prefixes } = settings(input, skillRootExcludePrefixes);
+  const { patterns, includes, prefixes } = settings(input, skillRootExcludePrefixes);
   if (prefixes.some(prefix => relative === prefix || relative.startsWith(prefix + '/'))) return false;
   const ancestors = relative.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/'));
-  return !patterns.map(exclusion).some(pattern => ancestors.some(ancestor => pattern.test(ancestor)));
+  if (!includes.some(pattern => ancestors.some(ancestor => exclusion(pattern).test(ancestor)))) return false;
+  return !patterns.some(pattern => ancestors.some(ancestor => exclusion(pattern).test(ancestor)));
 }
 
 interface Candidate {
@@ -203,11 +221,13 @@ async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectCo
     if (included(relative)) indexTokens.push(record);
     add(relative, true, match[1]!, Number(match[3]), match[2]!);
   }
-  for (const candidate of candidates.values()) {
+  const ordered = [...candidates.values()];
+  const parents = new AncestorGuard(root);
+  await mapBounded(ordered, SCAN_CONCURRENCY, async candidate => {
     if ([...candidate.stages].some(stage => stage !== 0)) throw new ScanFailure('SOURCE_INDEX_CONFLICT', 'Unresolved index stages prevent a complete source snapshot.', candidate.path);
     if ([...candidate.modes].some(mode => !['100644', '100755', '120000'].includes(mode))) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'Gitlinks and unsupported Git entry kinds cannot be scanned.', candidate.path);
-    await checkParents(root, candidate.path);
-  }
+    await parents.check(candidate.path);
+  });
   // Walk only ordinary directories and ask native Git to classify ignore rules.
   // Native Git for Windows may traverse junctions while listing untracked files;
   // avoiding that listing keeps junction targets outside the scanner entirely.
@@ -217,31 +237,42 @@ async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectCo
   const statusTokens: string[] = [];
   const regularTracked: string[] = [];
   const filterable: string[] = [];
-  for (const candidate of candidates.values()) {
-    if (!candidate.tracked) continue;
+  // Classify tracked leaves concurrently; the collected lists are merged in candidate order so the
+  // status token, pathspec batches and filter checks stay identical to a serial classification.
+  const tracked = ordered.filter(candidate => candidate.tracked);
+  const classified = await mapBounded<Candidate, { regular: boolean; filterable: boolean; status?: string }>(tracked, SCAN_CONCURRENCY, async candidate => {
     let metadata;
     try { metadata = await lstat(path.join(root, ...candidate.path.split('/'))); } catch (error) { if (!absent(error)) throw error; }
-    if (metadata?.isSymbolicLink()) {
-      const target = await readlink(path.join(root, ...candidate.path.split('/')), { encoding: 'buffer' });
-      decode(target, 'SOURCE_LINK_ENCODING');
-      // Git for Windows and Node expose different textual spellings of native
-      // link targets. Git compares its own tracked-link representation; with
-      // untracked traversal disabled this does not enumerate target contents.
-      if (candidate.index?.mode === '120000') regularTracked.push(candidate.path);
-      else statusTokens.push('link-type-change ' + candidate.path + ' ' + sha256(target));
-    } else { regularTracked.push(candidate.path); if (metadata?.isFile()) filterable.push(candidate.path); }
-  }
+    if (!metadata?.isSymbolicLink()) return { regular: true, filterable: metadata?.isFile() === true };
+    const target = await readlink(path.join(root, ...candidate.path.split('/')), { encoding: 'buffer' });
+    decode(target, 'SOURCE_LINK_ENCODING');
+    // Git for Windows and Node expose different textual spellings of native
+    // link targets. Git compares its own tracked-link representation; with
+    // untracked traversal disabled this does not enumerate target contents.
+    if (candidate.index?.mode === '120000') return { regular: true, filterable: false };
+    return { regular: false, filterable: false, status: 'link-type-change ' + candidate.path + ' ' + sha256(target) };
+  });
+  classified.forEach((item, index) => {
+    if (item.status) statusTokens.push(item.status);
+    if (item.regular) regularTracked.push(tracked[index]!.path);
+    if (item.filterable) filterable.push(tracked[index]!.path);
+  });
   await rejectExternalFilters(run, filterable);
   // Only selected tracked leaves reach status; directory links without a Git
   // symlink mode never reach it. No untracked directory traversal takes place.
-  for (const chunk of argumentChunks(regularTracked)) {
-    const bytes = await run('status', '--porcelain=v1', '-z', '--untracked-files=no', '--no-renames', '--ignore-submodules=all', '--', ...chunk.map(relative => ':(top,literal)' + relative));
+  // A whole-worktree status reports excluded paths too; they are filtered out here, and a record
+  // whose path cannot be represented is necessarily outside the already validated candidate set.
+  const wholeWorktree = regularTracked.length > STATUS_SINGLE_CALL_CANDIDATES;
+  for (const chunk of wholeWorktree ? [null] : argumentChunks(regularTracked)) {
+    const bytes = await run('status', '--porcelain=v1', '-z', '--untracked-files=no', '--no-renames', '--ignore-submodules=all', ...(chunk ? ['--', ...chunk.map(relative => ':(top,literal)' + relative)] : []));
     for (const record of records(bytes)) {
       if (!/^[ MARCUD?!]{2} /.test(record)) throw new ScanFailure('SOURCE_GIT_OUTPUT', 'Git returned an unsupported status record.');
-      const relative = validatePath(record.slice(3));
+      let relative: string;
+      try { relative = validatePath(record.slice(3)); } catch (error) { if (wholeWorktree) continue; throw error; }
       if (included(relative)) statusTokens.push(record);
     }
   }
+  await parents.verify();
   return {
     head, commonDir, candidates: [...candidates.values()].sort((a, b) => compare(a.path, b.path)), dirty: statusTokens.length > 0 || untrackedTokens.length > 0, directories: discovered.directories, ignoredDirectoryPrefixes: discovered.ignoredDirectoryPrefixes,
     token: canonicalJson({ head, index: indexTokens.sort(compare), untracked: untrackedTokens.sort(compare), status: statusTokens.sort(compare) }),
@@ -254,7 +285,7 @@ async function rejectExternalFilters(run: GitRun, selected: string[]): Promise<v
     try { return line(await run('config', '--get', key)).trim().length > 0; }
     catch (error) { if (gitCode(error, 1)) return false; throw error; }
   };
-  for (const chunk of stdinChunks(selected)) {
+  await mapBounded([...stdinChunks(selected)], SCAN_CONCURRENCY, async chunk => {
     const attributes = records(await run.input(['check-attr', '-z', '--stdin', 'filter'], Buffer.from(chunk.join('\0') + '\0')));
     if (attributes.length % 3 !== 0) throw new ScanFailure('SOURCE_GIT_OUTPUT', 'Git returned an invalid filter-attribute record.');
     for (let index = 0; index < attributes.length; index += 3) {
@@ -269,7 +300,7 @@ async function rejectExternalFilters(run: GitRun, selected: string[]): Promise<v
       }
       if (external) throw new ScanFailure('SOURCE_FILTER_UNSUPPORTED', 'The selected tracked source requires an external Git clean/process filter. Read-only scanning does not execute that driver; explicitly exclude this scope to proceed.', relative);
     }
-  }
+  });
 }
 
 function argumentChunks(values: string[]): string[][] {
@@ -286,7 +317,9 @@ function argumentChunks(values: string[]): string[][] {
 
 // stdin bypasses argv limits; bound its UTF-8 payload independently instead.
 const STDIN_BATCH_BYTES = 64 * 1024;
-const IGNORE_BATCH_DIRECTORIES = 32;
+// Directory count per ignore query. Every waited child is re-checked right before classification,
+// so a larger batch only trades classification latency for fewer Git processes.
+const IGNORE_BATCH_DIRECTORIES = 512;
 function* stdinChunks(values: Iterable<string>): Generator<string[]> {
   let current: string[] = [];
   let bytes = 0;
@@ -298,6 +331,8 @@ function* stdinChunks(values: Iterable<string>): Generator<string[]> {
   if (current.length) yield current;
 }
 
+// Untracked discovery never trusts a cached ancestor: a directory that became a link while its
+// children waited in a batch must still be caught before Git classifies or the walk descends.
 async function untrackedEntries(run: GitRun, root: string, tracked: Map<string, Candidate>, included: (relative: string) => boolean): Promise<{ entries: { path: string; directory: boolean }[]; directories: string[]; ignoredDirectoryPrefixes: string[] }> {
   let frontier = [''];
   const directories: string[] = [];
@@ -365,33 +400,100 @@ async function checkParents(root: string, relative: string): Promise<boolean> {
   return true;
 }
 
+type ParentCheck = (relative: string) => Promise<boolean>;
+type AncestorState = { kind: 'directory'; id: string } | { kind: 'missing' } | { kind: 'link' };
+
+/**
+ * Ancestor verification for one pass. Every directory is read once while the pass runs instead of
+ * once per candidate, and `verify` re-reads the same directories after the pass: a directory that
+ * became a link or was replaced while the pass read through it fails the pass with a scan race.
+ */
+class AncestorGuard {
+  private readonly seen = new Map<string, Promise<AncestorState>>();
+  constructor(private readonly root: string) {}
+  private inspect(directory: string): Promise<AncestorState> {
+    let pending = this.seen.get(directory);
+    if (!pending) {
+      pending = (async (): Promise<AncestorState> => {
+        try {
+          const entry = await lstat(path.join(this.root, ...directory.split('/')));
+          if (entry.isSymbolicLink()) return { kind: 'link' };
+          if (!entry.isDirectory()) return { kind: 'missing' };
+          return { kind: 'directory', id: entry.dev + ':' + entry.ino };
+        } catch (error) { if (absent(error)) return { kind: 'missing' }; throw error; }
+      })();
+      this.seen.set(directory, pending);
+    }
+    return pending;
+  }
+  readonly check: ParentCheck = async relative => {
+    const parts = relative.split('/');
+    for (let index = 1; index < parts.length; index++) {
+      const state = await this.inspect(parts.slice(0, index).join('/'));
+      if (state.kind === 'link') throw new ScanFailure('SOURCE_ANCESTOR_LINK', 'A source path is hidden by a linked ancestor; its target was not read.', relative);
+      if (state.kind === 'missing') return false;
+    }
+    return true;
+  };
+  async verify(): Promise<void> {
+    for (const [directory, pending] of this.seen) {
+      const state = await pending;
+      if (state.kind === 'link') continue;
+      let current;
+      try { current = await lstat(path.join(this.root, ...directory.split('/'))); } catch (error) { if (!absent(error)) throw error; current = null; }
+      if (state.kind === 'missing') {
+        if (current?.isSymbolicLink()) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source ancestor became a link during scanning.', directory, true);
+        continue;
+      }
+      if (!current || current.isSymbolicLink() || !current.isDirectory() || current.dev + ':' + current.ino !== state.id) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory changed during scanning.', directory, true);
+    }
+  }
+}
+
 function identity(metadata: Awaited<ReturnType<typeof stat>>): string {
   return [metadata.dev, metadata.ino, metadata.mode, metadata.size, metadata.mtimeMs, metadata.ctimeMs].join(':');
 }
 
-async function ordinaryBytes(file: string, label: string, noFollow = true): Promise<{ bytes: Buffer; token: string }> {
-  const before = noFollow ? await lstat(file) : await stat(file);
-  if (!before.isFile()) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'The source entry is not an ordinary file.', label);
-  const actualBefore = await realpath(file);
-  const handle = await open(file, constants.O_RDONLY | (noFollow ? (constants.O_NOFOLLOW ?? 0) : 0) | (constants.O_NONBLOCK ?? 0));
-  let bytes: Buffer;
-  try {
-    const opened = await handle.stat();
-    if (!opened.isFile() || identity(opened) !== identity(before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
-    bytes = await handle.readFile();
-    if (identity(await handle.stat()) !== identity(before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
-  } finally { await handle.close(); }
-  const after = noFollow ? await lstat(file) : await stat(file);
-  const actualAfter = await realpath(file);
-  if (identity(before) !== identity(after) || !samePath(actualBefore, actualAfter)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
-  return { bytes, token: actualBefore + '\0' + identity(before) };
+/** At most one file above LARGE_FILE_BYTES is held in memory at a time, across passes and worktrees. */
+let largeFileReads: Promise<unknown> = Promise.resolve();
+function readLargeFile<T>(operation: () => Promise<T>): Promise<T> {
+  const result = largeFileReads.then(operation, operation);
+  largeFileReads = result.then(() => undefined, () => undefined);
+  return result;
 }
 
-async function sourceEntry(root: string, candidate: Candidate): Promise<SourceEntry> {
+/**
+ * Read an ordinary file and prove it did not change while it was read.
+ * `resolve` adds real-path comparison for callers whose token identifies the resolved location;
+ * source entries do not need it because their ancestors are verified around the read, either per
+ * call or once per pass with a re-read after the pass.
+ */
+async function ordinaryBytes(file: string, label: string, noFollow = true, resolve = true): Promise<{ bytes: Buffer; token: string }> {
+  const before = noFollow ? await lstat(file) : await stat(file);
+  if (!before.isFile()) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'The source entry is not an ordinary file.', label);
+  const capture = async (): Promise<{ bytes: Buffer; token: string }> => {
+    const actualBefore = resolve ? await realpath(file) : file;
+    const handle = await open(file, constants.O_RDONLY | (noFollow ? (constants.O_NOFOLLOW ?? 0) : 0) | (constants.O_NONBLOCK ?? 0));
+    let bytes: Buffer;
+    try {
+      const opened = await handle.stat();
+      if (!opened.isFile() || identity(opened) !== identity(before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
+      bytes = await handle.readFile();
+      if (identity(await handle.stat()) !== identity(before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
+    } finally { await handle.close(); }
+    const after = noFollow ? await lstat(file) : await stat(file);
+    const actualAfter = resolve ? await realpath(file) : file;
+    if (identity(before) !== identity(after) || !samePath(actualBefore, actualAfter)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
+    return { bytes, token: actualBefore + '\0' + identity(before) };
+  };
+  return before.size > LARGE_FILE_BYTES ? readLargeFile(capture) : capture();
+}
+
+async function sourceEntry(root: string, candidate: Candidate, parents: ParentCheck = relative => checkParents(root, relative)): Promise<SourceEntry> {
   if ([...candidate.stages].some(stage => stage !== 0)) throw new ScanFailure('SOURCE_INDEX_CONFLICT', 'Unresolved index stages prevent a complete source snapshot.', candidate.path);
   if ([...candidate.modes].some(mode => !['100644', '100755', '120000'].includes(mode))) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'Gitlinks and unsupported Git entry kinds cannot be scanned.', candidate.path);
   if (candidate.directory) throw new ScanFailure('SOURCE_NESTED_REPOSITORY', 'A nested repository is a separate source boundary and was not traversed. Review this scope; to exclude it explicitly, add its worktree-relative path to source.excludePatterns in .harness/project.json. Do not remove its .git directory.', candidate.path);
-  const presentParents = await checkParents(root, candidate.path);
+  const presentParents = await parents(candidate.path);
   const file = path.join(root, ...candidate.path.split('/'));
   let entry;
   try { entry = presentParents ? await lstat(file) : null; } catch (error) { if (!absent(error)) throw error; entry = null; }
@@ -403,13 +505,48 @@ async function sourceEntry(root: string, candidate: Candidate): Promise<SourceEn
     const bytes = await readlink(file, { encoding: 'buffer' });
     const value = decode(bytes, 'SOURCE_LINK_ENCODING');
     if (!validUnicode(value)) throw new ScanFailure('SOURCE_LINK_ENCODING', 'A link target is not valid Unicode.', candidate.path);
-    if (identity(await lstat(file)) !== identity(entry) || !await checkParents(root, candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source link changed during scanning.', candidate.path, true);
+    if (identity(await lstat(file)) !== identity(entry) || !await parents(candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source link changed during scanning.', candidate.path, true);
     return { path: candidate.path, entryKind: 'symlink', contentHash: sha256(Buffer.from(value, 'utf8')) };
   }
   if (!entry.isFile() || candidate.directory) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'Directory/gitlink or special-file source entries are unsupported.', candidate.path);
-  const captured = await ordinaryBytes(file, candidate.path);
-  if (!await checkParents(root, candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source ancestor changed during scanning.', candidate.path, true);
+  const captured = await ordinaryBytes(file, candidate.path, true, false);
+  if (!await parents(candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source ancestor changed during scanning.', candidate.path, true);
   return { path: candidate.path, entryKind: 'file', contentHash: sha256(captured.bytes) };
+}
+
+/**
+ * Run an async worker over items with bounded concurrency. Results keep item order, and the
+ * reported failure is the one a serial run would have reached first: after a failure only
+ * lower indexes start.
+ */
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array<R>(items.length);
+  const first: { failure: { index: number; error: unknown } | null } = { failure: null };
+  let next = 0;
+  const run = async (): Promise<void> => {
+    for (;;) {
+      const index = next++;
+      if (index >= items.length || (first.failure && index > first.failure.index)) return;
+      try { results[index] = await worker(items[index]!, index); }
+      catch (error) { if (!first.failure || index < first.failure.index) first.failure = { index, error }; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run));
+  if (first.failure) throw first.failure.error;
+  return results;
+}
+
+/** Capture every candidate with bounded concurrency, keeping candidate order. */
+async function captureEntries(root: string, candidates: Candidate[], phase: 'scanning-source' | 'verifying-source', completedBefore: number, total: number): Promise<SourceEntry[]> {
+  const parents = new AncestorGuard(root);
+  let completed = 0;
+  const entries = await mapBounded(candidates, SCAN_CONCURRENCY, async candidate => {
+    const entry = await sourceEntry(root, candidate, parents.check);
+    if (++completed % 64 === 0) reportProgress({ phase, completed: completedBefore + completed, total });
+    return entry;
+  });
+  await parents.verify();
+  return entries;
 }
 
 interface CapturedRules { rules: IgnoreRules; files: IgnoreRuleFile[]; token: string }
@@ -570,7 +707,7 @@ async function ignoreRules(run: GitRun, root: string, state: GitState): Promise<
 function policy(config: ProjectConfig, prefixes: string[], rules: IgnoreRules): SourcePolicy {
   return { schemaVersion: 1, kind: 'source-scan-policy', content: {
     scannerVersion: 'source-scanner/1', candidateSet: 'head-index-and-untracked', pathOrder: 'utf16-code-unit', ruleDialect: 'posix-glob-v1', caseSensitive: true,
-    includePatterns: ['**'], fixedExcludePrefixes: ['.git', '.harness'], projectExcludePatterns: [...new Set(config.source.excludePatterns)].sort(compare),
+    includePatterns: [...new Set(config.source.includePatterns ?? ['**'])].sort(compare), fixedExcludePrefixes: ['.git', '.harness'], projectExcludePatterns: [...new Set(config.source.excludePatterns)].sort(compare),
     gitIgnoreMode: 'untracked-only', gitIgnoreRevision: digest('git-ignore-rules', rules.content), skillRootExcludePrefixes: [...new Set(prefixes)].sort(compare),
     linkHandling: 'record-readlink-utf8-no-follow', unsupportedEntryHandling: 'unknown',
   } };
@@ -598,7 +735,7 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
   const result: SourceScan = { sourceVersion: { head: null, treeHash: null, status: 'unknown' }, sourceScanRevision: null, manifest: null, policy: null, diagnostics: [], ignoreRules: null, ignoreRuleFiles: [] };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      for (const pattern of config.source.excludePatterns) exclusion(pattern);
+      for (const pattern of [...config.source.excludePatterns, ...(config.source.includePatterns ?? [])]) exclusion(pattern);
       const root = await canonicalPath(worktree.root);
       const actualSkills = await canonicalPath(skillsRoot);
       const prefixes = isWithin(root, actualSkills, false) ? [path.relative(root, actualSkills).split(path.sep).join('/')] : [];
@@ -611,12 +748,10 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
         result.policy = policy(config, prefixes, before.rules.rules);
         Object.assign(result.policy.content, { scannerVersion: 'directory-scanner/1', candidateSet: 'filesystem', gitIgnoreMode: 'directory-files' });
         result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
-        const entries: SourceEntry[] = [];
-        for (const candidate of before.candidates) { entries.push(await sourceEntry(root, candidate)); if (entries.length % 64 === 0) reportProgress({ phase: 'scanning-source', completed: entries.length, total: before.candidates.length * 2 }); }
+        const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2);
         const after = await directoryState(root, config, prefixes);
         if (before.token !== after.token || before.rules.token !== after.rules.token || configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Directory entries or rules changed during scanning.', undefined, true);
-        const verified: SourceEntry[] = [];
-        for (const candidate of after.candidates) { verified.push(await sourceEntry(root, candidate)); if (verified.length % 64 === 0) reportProgress({ phase: 'verifying-source', completed: entries.length + verified.length, total: entries.length + after.candidates.length }); }
+        const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length);
         if (canonicalJson(entries) !== canonicalJson(verified)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during scanning.', undefined, true);
         await after.verify();
         if (configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_CONFIG_CHANGED', 'The source configuration changed during byte verification.', '.harness/project.json', true);
@@ -634,13 +769,11 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
       result.ignoreRuleFiles = rules.files;
       result.policy = policy(config, prefixes, rules.rules);
       result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
-      const entries: SourceEntry[] = [];
-      for (const candidate of before.candidates) { entries.push(await sourceEntry(root, candidate)); if (entries.length % 64 === 0) reportProgress({ phase: 'scanning-source', completed: entries.length, total: before.candidates.length * 2 }); }
+      const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2);
       const after = await gitState(run, worktree, config, prefixes);
       const afterRules = await ignoreRules(run, root, after);
       if (before.token !== after.token || rules.token !== afterRules.token || configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Git state or ignore policy changed during the source scan.', undefined, true);
-      const verified: SourceEntry[] = [];
-      for (const candidate of after.candidates) { verified.push(await sourceEntry(root, candidate)); if (verified.length % 64 === 0) reportProgress({ phase: 'verifying-source', completed: entries.length + verified.length, total: entries.length + after.candidates.length }); }
+      const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length);
       if (canonicalJson(entries) !== canonicalJson(verified)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during the source scan.', undefined, true);
       result.manifest = { schemaVersion: 1, kind: 'source-manifest', content: { entries } };
       result.sourceVersion = { head: before.head, treeHash: digest('source-manifest', result.manifest.content), status: before.dirty ? 'dirty' : 'clean' };
