@@ -1062,3 +1062,16 @@ test('TC07 a narrowed source policy keeps pending paths that entities still refe
   const narrowed = await f.manager.status(f.skillsRoot);
   assert.deepEqual(narrowed.pendingPaths, ['README.md', f.relative]);
 });
+
+test('TC07 pending drops existing paths outside the current scope and keeps deleted ones', async (t) => {
+  const f = await fixture(t, { extraSource: true });
+  await mkdir(path.join(f.checkout, 'ignored'), { recursive: true });
+  await writeFile(path.join(f.checkout, 'ignored', 'kept.ts'), 'outside the scope\n');
+  await settle(f.manager);
+  const baseline = await f.manager.status(f.skillsRoot);
+  assert.deepEqual(baseline.pendingPaths, ['.gitignore', 'README.md', 'other.ts']);
+  // Simulate paths left pending by an earlier, wider scope: one still exists, one was deleted.
+  f.manager.state.pendingPaths = [...baseline.pendingPaths, 'ignored/kept.ts', 'ignored/removed.ts'].sort();
+  const current = await f.manager.status(f.skillsRoot);
+  assert.deepEqual(current.pendingPaths, ['.gitignore', 'README.md', 'ignored/removed.ts', 'other.ts']);
+});

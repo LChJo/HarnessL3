@@ -102,7 +102,7 @@
 2. 下一次完整采集后，pending 只增加"与上一份完整 manifest 相比字节或条目类型变化的路径"，加上此前已 pending 的路径和证据异常路径。上一份 manifest 不可用时保持现有行为。
 3. 新增状态字段 `unattested: boolean` 和 `unattestedReason`（`service-restart`、`lease-expired`、`watcher-error`、`git-state`、`config-changed`、`identity-changed`、`state-store-error`、`unknown-event`）。`unattested` 为真时 `state` 保持 `pending`，即使 pending 路径为空。
 4. 一次成功的 `sync verify` 清除 `unattested`。
-5. 策略变化时，新范围整体待核验；被新策略移出范围的路径离开 pending，仍被当前实体引用的路径保留。没有这一条，收窄范围后旧范围的 pending 会永久保留。
+5. 策略变化时，新范围整体待核验，被新策略移出范围的路径离开 pending。每次采集后，仍存在但不在当前 manifest 且未被当前实体引用的路径离开 pending；已不存在的路径保留供删除核验。没有这一条，收窄范围后旧范围的 pending 会永久保留。
 
 理由：gap 之后本来就做完整采集，逐条比较 manifest 与"重新读取全部字节"同样安全。未变化的路径此前已被核验过，把它们重新标为待核验只产生无法完成的义务：7,202 条路径无法逐条诚实声明，`verified` 实际不可达。`unattested` 保证停机间隙不会被误报为 verified，同时让"需要重新声明"与"字节确实变了"在回执里可区分。
 
@@ -250,6 +250,6 @@ Joi-pi 工作区（7,192 个条目）直接调用 `scanSource` 的实测，Windo
 - S3 的并发固定为 8，不提供配置项。
 - 额外实施：`ignore` 查询批次由 32 个目录提高到 512 个目录（stdin 上限仍为 64 KiB），源码条目读取不再做 `realpath`。
 - S8 增加：覆盖缺口原因细分为八类。
-- S5 补充（收窄范围后的实测发现）：策略变化时移出范围的路径离开 pending，仍被实体引用的路径保留。
+- S5 补充（收窄范围后的实测发现）：策略变化时移出范围的路径离开 pending，仍被实体引用的路径保留；每次采集后范围外仍存在的未引用路径离开 pending，已不存在的路径保留。
 
 未完成：10 万文件规模的实测、Linux/macOS、完整 `tests/v1` 全量。Joi-pi 侧 P1–P6 尚未实施。

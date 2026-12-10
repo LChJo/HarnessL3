@@ -654,6 +654,22 @@ export class FreshnessManager {
     return { source, model, modelDiagnostics, attemptedModelRevision, epoch, generation };
   }
 
+  /**
+   * Pending never keeps a path that still exists outside the current scope; a path that no longer
+   * exists stays for deletion review, and a referenced path stays for evidence validation.
+   */
+  private async dropExistingOutsideScope(scope: Set<string>): Promise<void> {
+    const outside = this.state.pendingPaths.filter(pending => !scope.has(referenceKey(pending)) && !this.referencePaths.has(referenceKey(pending)));
+    if (!outside.length) return;
+    const candidates = new Set(outside);
+    const retained = new Set<string>();
+    for (const relative of outside) {
+      try { await lstat(path.join(this.worktree.root, ...relative.split('/'))); }
+      catch { retained.add(relative); } // absent or unreadable: keep it for review
+    }
+    this.state.pendingPaths = sorted(this.state.pendingPaths.filter(pending => !candidates.has(pending) || retained.has(pending)));
+  }
+
   private facts(state = this.state): string {
     if (state === this.state) this.materializePending();
     const { lastCheckedAt: _checked, ...content } = state;
@@ -676,16 +692,12 @@ export class FreshnessManager {
       const revisionChanged = previous !== null && changes.length === 0 && (previous.sourceVersion.head !== next.sourceVersion.head || previous.sourceVersion.status !== next.sourceVersion.status);
       const wholeScope = policyChanged || revisionChanged;
       if (previous && (changes.length || wholeScope)) this.state.sourceEpoch++;
+      const scope = new Set(next.manifest!.content.entries.map(entry => referenceKey(entry.path)));
       let additions: string[];
       if (policyChanged) {
-        // The new policy defines the scope: everything in it is pending, and paths it removed leave
+        // The new policy defines the scope: everything in it is pending, and paths outside it leave
         // the pending set unless an entity still references them.
-        const before = new Set(previous?.manifest?.content.entries.map(entry => referenceKey(entry.path)) ?? []);
-        const after = new Set(next.manifest!.content.entries.map(entry => referenceKey(entry.path)));
-        this.state.pendingPaths = this.state.pendingPaths.filter(pending => {
-          const key = referenceKey(pending);
-          return !before.has(key) || after.has(key) || this.referencePaths.has(key);
-        });
+        this.state.pendingPaths = this.state.pendingPaths.filter(pending => scope.has(referenceKey(pending)) || this.referencePaths.has(referenceKey(pending)));
         additions = next.manifest!.content.entries.map(entry => entry.path);
       } else if (revisionChanged) additions = [...(previous?.manifest?.content.entries.map(entry => entry.path) ?? []), ...next.manifest!.content.entries.map(entry => entry.path)];
       else additions = changes;
@@ -693,6 +705,7 @@ export class FreshnessManager {
         this.state.state = 'pending';
         this.state.pendingPaths = sorted([...this.state.pendingPaths, ...additions]);
       }
+      await this.dropExistingOutsideScope(scope);
       if (this.state.unattested) this.state.state = 'pending';
       const refs = this.stateStore ? Object.values(this.sourceReferences(next)) : await Promise.all([
         this.archive.snapshot('source-manifest', next.manifest!.content), this.archive.snapshot('source-scan-policy', next.policy!.content),
