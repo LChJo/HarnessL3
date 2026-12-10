@@ -676,9 +676,22 @@ export class FreshnessManager {
       const revisionChanged = previous !== null && changes.length === 0 && (previous.sourceVersion.head !== next.sourceVersion.head || previous.sourceVersion.status !== next.sourceVersion.status);
       const wholeScope = policyChanged || revisionChanged;
       if (previous && (changes.length || wholeScope)) this.state.sourceEpoch++;
+      let additions: string[];
+      if (policyChanged) {
+        // The new policy defines the scope: everything in it is pending, and paths it removed leave
+        // the pending set unless an entity still references them.
+        const before = new Set(previous?.manifest?.content.entries.map(entry => referenceKey(entry.path)) ?? []);
+        const after = new Set(next.manifest!.content.entries.map(entry => referenceKey(entry.path)));
+        this.state.pendingPaths = this.state.pendingPaths.filter(pending => {
+          const key = referenceKey(pending);
+          return !before.has(key) || after.has(key) || this.referencePaths.has(key);
+        });
+        additions = next.manifest!.content.entries.map(entry => entry.path);
+      } else if (revisionChanged) additions = [...(previous?.manifest?.content.entries.map(entry => entry.path) ?? []), ...next.manifest!.content.entries.map(entry => entry.path)];
+      else additions = changes;
       if (!previous || changes.length || wholeScope) {
         this.state.state = 'pending';
-        this.state.pendingPaths = sorted([...this.state.pendingPaths, ...changes, ...(wholeScope ? [...(previous?.manifest?.content.entries.map(entry => entry.path) ?? []), ...next.manifest!.content.entries.map(entry => entry.path)] : [])]);
+        this.state.pendingPaths = sorted([...this.state.pendingPaths, ...additions]);
       }
       if (this.state.unattested) this.state.state = 'pending';
       const refs = this.stateStore ? Object.values(this.sourceReferences(next)) : await Promise.all([

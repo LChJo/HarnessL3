@@ -100,8 +100,9 @@
 
 1. gap 仍然推进 `sourceEpoch`，旧 proof 仍然不能跨 epoch 生效。
 2. 下一次完整采集后，pending 只增加"与上一份完整 manifest 相比字节或条目类型变化的路径"，加上此前已 pending 的路径和证据异常路径。上一份 manifest 不可用时保持现有行为。
-3. 新增状态字段 `unattested: boolean` 和 `unattestedReason: "lease-expired" | "service-restart" | "watcher-error" | "unknown-event"`。`unattested` 为真时 `state` 保持 `pending`，即使 pending 路径为空。
+3. 新增状态字段 `unattested: boolean` 和 `unattestedReason`（`service-restart`、`lease-expired`、`watcher-error`、`git-state`、`config-changed`、`identity-changed`、`state-store-error`、`unknown-event`）。`unattested` 为真时 `state` 保持 `pending`，即使 pending 路径为空。
 4. 一次成功的 `sync verify` 清除 `unattested`。
+5. 策略变化时，新范围整体待核验；被新策略移出范围的路径离开 pending，仍被当前实体引用的路径保留。没有这一条，收窄范围后旧范围的 pending 会永久保留。
 
 理由：gap 之后本来就做完整采集，逐条比较 manifest 与"重新读取全部字节"同样安全。未变化的路径此前已被核验过，把它们重新标为待核验只产生无法完成的义务：7,202 条路径无法逐条诚实声明，`verified` 实际不可达。`unattested` 保证停机间隙不会被误报为 verified，同时让"需要重新声明"与"字节确实变了"在回执里可区分。
 
@@ -111,7 +112,7 @@
 
 问题：扫描策略固定 `includePatterns: ["**"]`，项目只能用 `excludePatterns` 排除。要把范围收到建模范围，必须逐个列出其余所有目录，新增目录会重新进入扫描。
 
-方案：`project.json` 的 `source` 增加可选 `includePatterns`，语义与 `excludePatterns` 同一受限 posix-glob-v1 方言，根锚定、区分大小写、不支持否定。路径被包含的条件是它本身或任一祖先匹配某个 include 模式，且未被排除。策略编码只在配置了该字段时写入 `includePatterns`，未配置时编码与现有摘要完全一致。
+方案：`project.json` 的 `source` 增加可选 `includePatterns`，语义与 `excludePatterns` 同一受限 posix-glob-v1 方言，根锚定、区分大小写、不支持否定。路径被包含的条件是它本身或任一祖先匹配某个 include 模式，且未被排除。策略编码始终写入 `includePatterns`（未配置时为 `["**"]`），未配置项目的摘要与现有完全一致。
 
 理由：建模范围是"模型声明覆盖的路径"，用 include 表达比用 exclude 反向表达稳定。策略变化仍递增 epoch 并待核验，范围缩小不会被当作"源码没变"。
 
@@ -249,5 +250,6 @@ Joi-pi 工作区（7,192 个条目）直接调用 `scanSource` 的实测，Windo
 - S3 的并发固定为 8，不提供配置项。
 - 额外实施：`ignore` 查询批次由 32 个目录提高到 512 个目录（stdin 上限仍为 64 KiB），源码条目读取不再做 `realpath`。
 - S8 增加：覆盖缺口原因细分为八类。
+- S5 补充（收窄范围后的实测发现）：策略变化时移出范围的路径离开 pending，仍被实体引用的路径保留。
 
 未完成：10 万文件规模的实测、Linux/macOS、完整 `tests/v1` 全量。Joi-pi 侧 P1–P6 尚未实施。

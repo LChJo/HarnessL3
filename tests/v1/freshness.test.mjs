@@ -1036,3 +1036,29 @@ test('TC08 a restarted manager starts unattested and a new declaration clears it
   assert.equal(declared.state, 'verified');
   assert.equal(declared.unattested, undefined);
 });
+
+test('TC07 a narrowed source policy drops out-of-scope pending paths and pends the whole new scope', async (t) => {
+  const f = await fixture(t, { extraSource: true });
+  const baseline = await f.manager.status(f.skillsRoot);
+  assert.deepEqual(baseline.pendingPaths, ['.gitignore', 'README.md', 'other.ts']);
+  const config = JSON.parse(await readFile(f.initialized.paths.config, 'utf8'));
+  config.source.includePatterns = ['README.md'];
+  await writeFile(f.initialized.paths.config, JSON.stringify(config));
+  const narrowed = await f.manager.status(f.skillsRoot);
+  assert.deepEqual(narrowed.pendingPaths, ['README.md']);
+  assert.notEqual(narrowed.sourceScanRevision, baseline.sourceScanRevision);
+  assert.ok(narrowed.sourceEpoch > baseline.sourceEpoch);
+  const verified = await f.manager.verify(proof(narrowed, f.initialized.worktree), f.skillsRoot);
+  assert.equal(verified.state, 'verified', JSON.stringify({ pendingPaths: verified.pendingPaths, diagnostics: verified.diagnostics }));
+});
+
+test('TC07 a narrowed source policy keeps pending paths that entities still reference', async (t) => {
+  const f = await referencedDocument(t, { relative: 'docs/decision.md' });
+  const baseline = await f.manager.status(f.skillsRoot);
+  assert.ok(baseline.pendingPaths.includes(f.relative));
+  const config = JSON.parse(await readFile(f.initialized.paths.config, 'utf8'));
+  config.source.includePatterns = ['README.md'];
+  await writeFile(f.initialized.paths.config, JSON.stringify(config));
+  const narrowed = await f.manager.status(f.skillsRoot);
+  assert.deepEqual(narrowed.pendingPaths, ['README.md', f.relative]);
+});
