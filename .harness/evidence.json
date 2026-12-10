@@ -184,12 +184,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000013",
       "kind": "source-code",
-      "claim": "Candidate 0.1.10 distinguishes explicit full installation acceptance; existing CLI, runtime skill and migration distribution and tests remain.",
+      "claim": "Candidate 0.1.11 retains explicit full installation acceptance and the existing CLI, runtime skill and migration distribution and tests.",
       "location": {
         "path": "package.json"
       },
-      "hash": "600373b8a2ebabe4b9dffd86a89d71420bbc0af606f43b054d5fc2baf530c308",
-      "observedAt": "2026-12-01T10:43:27.879Z"
+      "hash": "8725a4873431a808e5c10d0348d88751900b44dab5d640e78d9c3429c6884a8d",
+      "observedAt": "2026-12-10T14:22:50.770Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000014",
