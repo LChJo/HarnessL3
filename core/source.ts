@@ -22,7 +22,17 @@ const LARGE_FILE_BYTES = 16 * 1024 * 1024;
 // count; each extra git process costs far more than the stat cache it would save.
 const STATUS_SINGLE_CALL_CANDIDATES = 1000;
 
+/** Phase times are elapsed. File operation times sum overlapping workers and include I/O queueing. */
+export interface ScanMetrics {
+  enumerationMs: number; firstPassMs: number; secondPassMs: number;
+  fileOpenMs: number; fileReadMs: number; fileHashMs: number; fileReads: number; bytesRead: number;
+}
+
 export interface SourceEntry { path: string; entryKind: 'file' | 'symlink' | 'deleted'; contentHash: string | null }
+function sameEntry(a: SourceEntry, b: SourceEntry): boolean {
+  return a.path === b.path && a.entryKind === b.entryKind && a.contentHash === b.contentHash;
+}
+
 export interface SourceManifest { schemaVersion: 1; kind: 'source-manifest'; content: { entries: SourceEntry[] } }
 export interface IgnoreSource { origin: 'global' | 'info' | 'worktree'; path: string | null; hash: string | null }
 export interface IgnoreRules { schemaVersion: 1; kind: 'git-ignore-rules'; content: { ignoreCase: boolean; sources: IgnoreSource[] } }
@@ -65,7 +75,7 @@ export async function observeSourcePaths(worktree: WorktreeRecord, paths: string
       const candidate: Candidate = { path: relative, tracked: true, modes: new Set(), stages: new Set([0]), directory: false };
       const first = await sourceEntry(worktree.root, candidate);
       const second = await sourceEntry(worktree.root, candidate);
-      if (canonicalJson(first) !== canonicalJson(second)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Observed source bytes changed during capture.', relative, true);
+      if (!sameEntry(first, second)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Observed source bytes changed during capture.', relative, true);
       result.entries.push(first);
     } catch (error) {
       result.requiresFullScan = true;
@@ -485,7 +495,13 @@ class AncestorGuard {
   }
 }
 
-function identity(metadata: Awaited<ReturnType<typeof stat>>): string {
+type Metadata = Awaited<ReturnType<typeof stat>>;
+function sameIdentity(a: Metadata, b: Metadata): boolean {
+  return a.dev === b.dev && a.ino === b.ino && a.mode === b.mode && a.size === b.size &&
+    a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
+}
+
+function identity(metadata: Metadata): string {
   return [metadata.dev, metadata.ino, metadata.mode, metadata.size, metadata.mtimeMs, metadata.ctimeMs].join(':');
 }
 
@@ -503,28 +519,36 @@ function readLargeFile<T>(operation: () => Promise<T>): Promise<T> {
  * source entries do not need it because their ancestors are verified around the read, either per
  * call or once per pass with a re-read after the pass.
  */
-async function ordinaryBytes(file: string, label: string, noFollow = true, resolve = true, initial?: Awaited<ReturnType<typeof lstat>>): Promise<{ bytes: Buffer; token: string }> {
+async function ordinaryBytes(file: string, label: string, noFollow = true, resolve = true, initial?: Awaited<ReturnType<typeof lstat>>, metrics?: ScanMetrics): Promise<{ bytes: Buffer; token: string }> {
   const before = initial ?? (noFollow ? await lstat(file) : await stat(file));
   if (!before.isFile()) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'The source entry is not an ordinary file.', label);
   const capture = async (): Promise<{ bytes: Buffer; token: string }> => {
     const actualBefore = resolve ? await realpath(file) : file;
+    const opening = metrics ? performance.now() : 0;
     const handle = await open(file, constants.O_RDONLY | (noFollow ? (constants.O_NOFOLLOW ?? 0) : 0) | (constants.O_NONBLOCK ?? 0));
+    if (metrics) metrics.fileOpenMs += performance.now() - opening;
     let bytes: Buffer;
     try {
       const opened = await handle.stat();
-      if (!opened.isFile() || identity(opened) !== identity(before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
+      if (!opened.isFile() || !sameIdentity(opened, before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
+      const reading = metrics ? performance.now() : 0;
       bytes = await handle.readFile();
-      if (identity(await handle.stat()) !== identity(before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
+      if (metrics) {
+        metrics.fileReadMs += performance.now() - reading;
+        metrics.fileReads++;
+        metrics.bytesRead += bytes.length;
+      }
+      if (!sameIdentity(await handle.stat(), before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
     } finally { await handle.close(); }
     const after = noFollow ? await lstat(file) : await stat(file);
     const actualAfter = resolve ? await realpath(file) : file;
-    if (identity(before) !== identity(after) || !samePath(actualBefore, actualAfter)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
-    return { bytes, token: actualBefore + '\0' + identity(before) };
+    if (!sameIdentity(before, after) || (resolve && !samePath(actualBefore, actualAfter))) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
+    return { bytes, token: resolve ? actualBefore + '\0' + identity(before) : '' };
   };
   return before.size > LARGE_FILE_BYTES ? readLargeFile(capture) : capture();
 }
 
-async function sourceEntry(root: string, candidate: Candidate, parents: ParentCheck = relative => checkParents(root, relative)): Promise<SourceEntry> {
+async function sourceEntry(root: string, candidate: Candidate, parents: ParentCheck = relative => checkParents(root, relative), metrics?: ScanMetrics): Promise<SourceEntry> {
   if ([...candidate.stages].some(stage => stage !== 0)) throw new ScanFailure('SOURCE_INDEX_CONFLICT', 'Unresolved index stages prevent a complete source snapshot.', candidate.path);
   if ([...candidate.modes].some(mode => !['100644', '100755', '120000'].includes(mode))) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'Gitlinks and unsupported Git entry kinds cannot be scanned.', candidate.path);
   if (candidate.directory) throw new ScanFailure('SOURCE_NESTED_REPOSITORY', 'A nested repository is a separate source boundary and was not traversed. Review this scope; to exclude it explicitly, add its worktree-relative path to source.excludePatterns in .harness/project.json. Do not remove its .git directory.', candidate.path);
@@ -540,26 +564,31 @@ async function sourceEntry(root: string, candidate: Candidate, parents: ParentCh
     const bytes = await readlink(file, { encoding: 'buffer' });
     const value = decode(bytes, 'SOURCE_LINK_ENCODING');
     if (!validUnicode(value)) throw new ScanFailure('SOURCE_LINK_ENCODING', 'A link target is not valid Unicode.', candidate.path);
-    if (identity(await lstat(file)) !== identity(entry) || !await parents(candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source link changed during scanning.', candidate.path, true);
+    if (!sameIdentity(await lstat(file), entry) || !await parents(candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source link changed during scanning.', candidate.path, true);
     return { path: candidate.path, entryKind: 'symlink', contentHash: sha256(Buffer.from(value, 'utf8')) };
   }
   if (!entry.isFile() || candidate.directory) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'Directory/gitlink or special-file source entries are unsupported.', candidate.path);
-  const captured = await ordinaryBytes(file, candidate.path, true, false, entry);
+  const captured = await ordinaryBytes(file, candidate.path, true, false, entry, metrics);
   if (!await parents(candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source ancestor changed during scanning.', candidate.path, true);
-  return { path: candidate.path, entryKind: 'file', contentHash: sha256(captured.bytes) };
+  const hashing = metrics ? performance.now() : 0;
+  const contentHash = sha256(captured.bytes);
+  if (metrics) metrics.fileHashMs += performance.now() - hashing;
+  return { path: candidate.path, entryKind: 'file', contentHash };
 }
 
 /** Capture every candidate with bounded concurrency, keeping candidate order. */
-async function captureEntries(root: string, candidates: Candidate[], phase: 'scanning-source' | 'verifying-source', completedBefore: number, total: number, check: () => void): Promise<SourceEntry[]> {
+async function captureEntries(root: string, candidates: Candidate[], phase: 'scanning-source' | 'verifying-source', completedBefore: number, total: number, check: () => void, metrics?: ScanMetrics): Promise<SourceEntry[]> {
+  const started = performance.now();
   const parents = new AncestorGuard(root);
   let completed = 0;
   const entries = await mapBounded(candidates, SCAN_CONCURRENCY, async candidate => {
     check();
-    const entry = await sourceEntry(root, candidate, parents.check);
+    const entry = await sourceEntry(root, candidate, parents.check, metrics);
     if (++completed % 64 === 0) reportProgress({ phase, completed: completedBefore + completed, total });
     return entry;
   });
   await parents.verify();
+  if (metrics) metrics[phase === 'scanning-source' ? 'firstPassMs' : 'secondPassMs'] += performance.now() - started;
   return entries;
 }
 
@@ -750,10 +779,11 @@ async function currentConfig(root: string, config: ProjectConfig): Promise<strin
 }
 
 export class ScanInterrupted extends Error {}
-interface ScanControl { check: () => void; onRace: () => never }
+interface ScanControl { check: () => void; onRace: () => never; metrics?: ScanMetrics; beforeVerify?: () => Promise<void> }
 
 /** Capture a reproducible source scope, without interpreting file contents. */
 export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig, skillsRoot: string, control?: ScanControl): Promise<SourceScan> {
+  const metrics = control?.metrics;
   const check = control?.check ?? (() => {});
   reportProgress({ phase: 'scanning-source' });
   const result: SourceScan = { sourceVersion: { head: null, treeHash: null, status: 'unknown' }, sourceScanRevision: null, manifest: null, policy: null, diagnostics: [], ignoreRules: null, ignoreRuleFiles: [] };
@@ -765,6 +795,7 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
       const actualSkills = await canonicalPath(skillsRoot);
       const prefixes = isWithin(root, actualSkills, false) ? [path.relative(root, actualSkills).split(path.sep).join('/')] : [];
       const configToken = await currentConfig(root, config);
+      let enumerating = performance.now();
       if (worktree.kind === 'directory') {
         if (!samePath(root, worktree.root) || config.projectId !== worktree.projectId) throw new ScanFailure('SOURCE_TARGET_CHANGED', 'The directory/project identity changed.');
         const before = await directoryState(root, config, prefixes, check);
@@ -773,11 +804,16 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
         result.policy = policy(config, prefixes, before.rules.rules);
         Object.assign(result.policy.content, { scannerVersion: 'directory-scanner/1', candidateSet: 'filesystem', gitIgnoreMode: 'directory-files' });
         result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
-        const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check);
+        if (metrics) metrics.enumerationMs += performance.now() - enumerating;
+        const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check, metrics);
+        await control?.beforeVerify?.();
+        check();
+        enumerating = performance.now();
         const after = await directoryState(root, config, prefixes, check);
         if (before.token !== after.token || before.rules.token !== after.rules.token || configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Directory entries or rules changed during scanning.', undefined, true);
-        const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length, check);
-        if (canonicalJson(entries) !== canonicalJson(verified)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during scanning.', undefined, true);
+        if (metrics) metrics.enumerationMs += performance.now() - enumerating;
+        const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length, check, metrics);
+        if (entries.length !== verified.length || entries.some((entry, i) => !sameEntry(entry, verified[i]!))) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during scanning.', undefined, true);
         await after.verify();
         if (configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_CONFIG_CHANGED', 'The source configuration changed during byte verification.', '.harness/project.json', true);
         result.manifest = { schemaVersion: 1, kind: 'source-manifest', content: { entries } };
@@ -794,12 +830,17 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
       result.ignoreRuleFiles = rules.files;
       result.policy = policy(config, prefixes, rules.rules);
       result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
-      const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check);
+      if (metrics) metrics.enumerationMs += performance.now() - enumerating;
+      const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check, metrics);
+      await control?.beforeVerify?.();
+      check();
+      enumerating = performance.now();
       const after = await gitState(run, worktree, config, prefixes, check);
       const afterRules = await ignoreRules(run, root, after);
       if (before.token !== after.token || rules.token !== afterRules.token || configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Git state or ignore policy changed during the source scan.', undefined, true);
-      const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length, check);
-      if (canonicalJson(entries) !== canonicalJson(verified)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during the source scan.', undefined, true);
+      if (metrics) metrics.enumerationMs += performance.now() - enumerating;
+      const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length, check, metrics);
+      if (entries.length !== verified.length || entries.some((entry, i) => !sameEntry(entry, verified[i]!))) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during the source scan.', undefined, true);
       result.manifest = { schemaVersion: 1, kind: 'source-manifest', content: { entries } };
       result.sourceVersion = { head: before.head, treeHash: digest('source-manifest', result.manifest.content), status: before.dirty ? 'dirty' : 'clean' };
       result.diagnostics = [];
@@ -822,7 +863,18 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
 
 export function changedSourcePaths(previous: SourceScan, next: SourceScan): string[] {
   if (!previous.manifest || !next.manifest || previous.sourceVersion.status === 'unknown' || next.sourceVersion.status === 'unknown') throw new HarnessError('SYNC_UNRESOLVED', 'Unknown source scans cannot establish that paths are unchanged.');
-  const left = new Map(previous.manifest.content.entries.map(entry => [entry.path, entry]));
-  const right = new Map(next.manifest.content.entries.map(entry => [entry.path, entry]));
-  return [...new Set([...left.keys(), ...right.keys()])].filter(relative => canonicalJson(left.get(relative) ?? null) !== canonicalJson(right.get(relative) ?? null)).sort(compare);
+  // Both scanners emit unique paths in UTF-16 order, including deleted leaves.
+  const left = previous.manifest.content.entries, right = next.manifest.content.entries;
+  const changed: string[] = [];
+  let i = 0, j = 0;
+  while (i < left.length || j < right.length) {
+    const a = left[i], b = right[j];
+    if (!b || (a && a.path < b.path)) { changed.push(a!.path); i++; }
+    else if (!a || b.path < a.path) { changed.push(b.path); j++; }
+    else {
+      if (!sameEntry(a, b)) changed.push(a.path);
+      i++; j++;
+    }
+  }
+  return changed;
 }

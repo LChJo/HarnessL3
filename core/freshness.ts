@@ -96,6 +96,8 @@ export class FreshnessManager {
   private observedNotification?: NodeJS.Timeout;
   private lastPersistedFacts?: string;
   private readonly refreshes = new Map<string, { identity: number; pending: Promise<FreshnessState> }>();
+  private proofs = Promise.resolve();
+  private proofActive = false;
   private identityGeneration = 0;
   private readonly dirtyPaths = new Set<string>();
   private fullRequired = true;
@@ -113,7 +115,12 @@ export class FreshnessManager {
   private watchHealthy = false;
   private watchDiagnostic?: Diagnostic;
   private readonly background: NonNullable<Options['background']>;
-  private readonly counters = { nativeEvents: 0, sourceEvents: 0, coverageGaps: 0, classifiedPaths: 0, incrementalBatches: 0, completeCaptures: 0, checkpointWrites: 0, interruptedCaptures: 0, staleProofs: 0, captureRetries: 0, sourceMs: 0, modelMs: 0, applyMs: 0, proofCommitMs: 0 };
+  private readonly counters = {
+    proofQueueWaitMs: 0, proofQueueHeldMs: 0,
+    enumerationMs: 0, firstPassMs: 0, secondPassMs: 0,
+    fileOpenMs: 0, fileReadMs: 0, fileHashMs: 0, fileReads: 0, bytesRead: 0,
+    nativeEvents: 0, sourceEvents: 0, coverageGaps: 0, classifiedPaths: 0, incrementalBatches: 0, completeCaptures: 0, checkpointWrites: 0, interruptedCaptures: 0, staleProofs: 0, captureRetries: 0, sourceMs: 0, modelMs: 0, applyMs: 0, proofCommitMs: 0,
+  };
 
   constructor(options: Options) {
     this.worktree = options.worktree; this.archive = options.archive; this.serial = options.serial;
@@ -344,7 +351,7 @@ export class FreshnessManager {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      if (this.refreshes.size || this.state.state === 'verifying') { this.activate(skillsRoot); return; }
+      if (this.refreshes.size || this.proofActive) { this.activate(skillsRoot); return; }
       // Only explicit live work renews coverage; idle workspaces stop watching.
       this.watcher?.close(); this.watcher = undefined; this.watchHealthy = false;
       this.activeSkillsRoot = undefined;
@@ -630,7 +637,7 @@ export class FreshnessManager {
     });
   }
 
-  private async capture(skillsRoot: string, purpose: 'status' | 'proof' = 'status'): Promise<Capture | null> {
+  private async capture(skillsRoot: string, beforeVerify?: () => Promise<void>): Promise<Capture | null> {
     this.counters.completeCaptures++;
     const epoch = this.state.sourceEpoch;
     const generation = this.changeGeneration;
@@ -638,12 +645,21 @@ export class FreshnessManager {
     const started = performance.now();
     // A first walk can itself elicit delayed directory notifications on Windows.
     // Let it finish discovery so retries do not keep stopping at the next unseen directory.
-    const interruptible = purpose === 'proof' || !!this.lastScan;
-    const check = () => { if (interruptible && generation !== this.changeGeneration) throw new ScanInterrupted(); };
+    const interruptible = !!beforeVerify || !!this.lastScan;
+    const check = () => {
+      if ((interruptible && generation !== this.changeGeneration) || (beforeVerify && epoch !== this.state.sourceEpoch)) throw new ScanInterrupted();
+    };
+    let waiting = 0;
     try {
       // Managed scans share the outer budget. A proof never retries under a new binding.
       source = await scanSource(this.worktree, await readConfig(this.worktree.root), skillsRoot, {
-        check, onRace: () => { throw new ScanInterrupted(); },
+        beforeVerify: beforeVerify && (async () => {
+          check();
+          const queued = performance.now();
+          await beforeVerify();
+          waiting = performance.now() - queued;
+        }),
+        check, metrics: this.counters, onRace: () => { throw new ScanInterrupted(); },
       });
       check();
     } catch (error) {
@@ -656,7 +672,7 @@ export class FreshnessManager {
       const permission = permissionError(error);
       if (permission) { this.state.state = 'unknown'; this.state.scanPending = true; throw permission; }
       source = { sourceVersion: { head: null, treeHash: null, status: 'unknown' }, sourceScanRevision: null, manifest: null, policy: null, diagnostics: [{ code: 'SOURCE_CONFIG_UNAVAILABLE', severity: 'error', message: 'Current source configuration is unavailable.' }], ignoreRules: null, ignoreRuleFiles: [] };
-    } finally { this.counters.sourceMs += performance.now() - started; }
+    } finally { this.counters.sourceMs += performance.now() - started - waiting; }
     const modelStart = performance.now();
     let model: ModelSnapshot | null = null;
     let modelDiagnostics: Diagnostic[] = [];
@@ -735,7 +751,8 @@ export class FreshnessManager {
       ]);
       this.state.sourceVersion = structuredClone(next.sourceVersion); this.state.sourceScanRevision = next.sourceScanRevision;
       this.state.lastCompleteSource = { sourceVersion: structuredClone(next.sourceVersion), sourceScanRevision: next.sourceScanRevision!, references: { manifest: refs[0]!, policy: refs[1]!, ignoreRules: refs[2]!, ruleBytes: refs[3]! } };
-      this.lastScan = structuredClone(next);
+      // The completed scan is owned by this manager. Public state exposes only copies of its version.
+      this.lastScan = next;
     } else {
       this.state.sourceVersion = structuredClone(next.sourceVersion); this.state.sourceScanRevision = next.sourceScanRevision; this.state.state = 'unknown';
     }
@@ -872,85 +889,115 @@ export class FreshnessManager {
     const replay = await this.archive.replay<VerifyReceipt>(scope, proof.requestId, proof);
     if (replay) return this.outcome(replay.receipt, true, replay.seq);
     if (this.closed) throw new HarnessError('BUSY', 'The synchronization manager is stopping.');
-    this.activate(skillsRoot);
-    return this.serial(async () => {
-      const repeated = await this.archive.replay<VerifyReceipt>(scope, proof.requestId, proof);
-      if (repeated) return this.outcome(repeated.receipt, true, repeated.seq);
-      this.state.state = 'verifying';
-      const epoch = this.state.sourceEpoch, generation = this.changeGeneration;
-      const stale = proof.sourceEpoch !== epoch;
-      if (stale) this.counters.staleProofs++;
-      const current = stale ? null : await this.capture(skillsRoot, 'proof');
-      await Promise.allSettled([...this.classifiers.values()]);
-      if (current) await this.apply(current);
-      const version = current?.source.sourceVersion ?? this.state.sourceVersion;
-      const revision = current ? current.model?.revision ?? null : this.state.modelRevision;
-      let error: VerifyReceipt['error'] = null;
-      const race = (): NonNullable<VerifyReceipt['error']> => {
-        const comparisons = [
-          ['sourceEpoch', proof.sourceEpoch, this.state.sourceEpoch],
-          ['captureEpoch', proof.sourceEpoch, epoch],
-          ['sourceVersion', proof.expectedSourceVersion, version],
-          ['modelRevision', proof.expectedModelRevision, revision],
-          ['captureGeneration', generation, this.changeGeneration],
-        ] as const;
-        const cause = !same(proof.expectedSourceVersion, version) ? 'source-version-changed'
-          : proof.expectedModelRevision !== revision ? 'model-changed' : 'observation-changed';
-        const changed = cause === 'source-version-changed' ? 'Files or the Git revision changed'
-          : cause === 'model-changed' ? 'The project model or its evidence changed' : 'A new file or Git notification arrived';
-        const recentInvalidations = this.recentInvalidations.filter(item => item.sourceEpoch > proof.sourceEpoch || item.generation > generation);
-        return { code: 'SYNC_RACE', message: `${changed} after review. Synchronization is still pending. Refresh the current state, review the declared scope, then submit a new declaration.`, details: {
-          conflicts: comparisons.filter(([, expected, actual]) => !same(expected, actual)).map(([field, expected, actual]) => ({ field, expected, actual })),
-          recovery: {
-            nextAction: 'refresh-review-and-submit-new-proof', statusCommand: ['harnessl3', 'sync', 'status', '--json'], reuseRequestId: false,
-            cause, reviewRequired: true, reviewScope: structuredClone(proof.scope),
-            path: recentInvalidations.at(-1)?.path ?? null, recentInvalidations,
-            current: { sourceEpoch: this.state.sourceEpoch, sourceVersion: structuredClone(version), modelRevision: revision, sourceScanRevision: this.state.sourceScanRevision },
-          },
-        } };
-      };
-      let scopeValid = false;
-      const evidenceProblems = current?.model ? referencedEvidenceProblems(current.model) : [];
-      const scopedEntities = new Set(proof.scope.entities);
-      const scopedEvidence = new Set(current?.model?.entities.filter(entity => scopedEntities.has(entity.id)).flatMap(entity => entity.evidenceIds));
-      let pathInScope = this.pathScope(proof.scope.paths);
-      const problemsInScope = () => evidenceProblems.filter(item => (item.file && pathInScope(item.file)) || scopedEvidence.has(item.evidenceId!));
-      let scopedEvidenceProblems = problemsInScope();
-      if (!current) error = race();
-      else if (!current.model) error = { code: 'MODEL_INVALID', message: 'The current model is invalid; no successful verification was recorded.' };
-      else if (current.source.sourceVersion.status === 'unknown' || !current.source.sourceScanRevision || this.state.sourceEpoch >= Number.MAX_SAFE_INTEGER) error = { code: 'SYNC_UNRESOLVED', message: 'The current source scope or invalidation epoch is unknown.' };
-      else if (proof.sourceEpoch !== this.state.sourceEpoch || proof.sourceEpoch !== current.epoch || this.changeGeneration !== current.generation || !same(proof.expectedSourceVersion, current.source.sourceVersion) || proof.expectedModelRevision !== current.model.revision) {
-        error = race();
-      } else {
-        try { pathInScope = this.pathScope(await this.validateScope(proof, current.model)); scopeValid = true; scopedEvidenceProblems = problemsInScope(); }
-        catch (failure) { error = { code: failure instanceof HarnessError ? failure.code : 'INVALID_ARGUMENT', message: failure instanceof Error ? failure.message : 'The declared scope could not be validated.' }; }
-        if (!error && this.changeGeneration !== current.generation) error = race();
-        if (!error && scopedEvidenceProblems.length) error = { code: 'SYNC_UNRESOLVED', message: 'Referenced evidence in the declared scope is changed, missing or unreadable; repair its current references before verifying.' };
-        if (!error && (proof.disposition === 'unresolved' || proof.checks.some(check => check.status !== 'passed'))) error = { code: 'SYNC_UNRESOLVED', message: 'The declaration or its checks leave unresolved work.' };
-      }
-      const successful = error === null;
-      this.state.proofId = randomUUID();
-      if (successful) {
-        this.materializePending();
-        this.state.pendingPaths = this.state.pendingPaths.filter(pending => !pathInScope(pending));
-        delete this.state.unattested; delete this.state.unattestedReason;
-        this.state.modelPending = evidenceProblems.length > 0; this.state.scanPending = false;
-        this.state.state = this.state.pendingPaths.length || this.state.modelPending ? 'pending' : 'verified';
-        if (this.state.state === 'verified') this.state.verifiedAt = this.instant();
-      } else this.state.state = error!.code === 'SYNC_RACE' ? 'pending' : 'failed';
-      const receipt: VerifyReceipt = {
-        result: { ...this.currentState(), declaration: proof, scopeStatus: successful ? 'passed' : 'failed', automaticChecks: [
-          { name: 'current-model', status: current?.model ? 'passed' : 'failed', scope: ['.harness/model', '.harness/evidence.json', '.harness/aliases.json'] },
-          { name: 'source-model-epoch-cas', status: !current?.model || error?.code === 'SYNC_RACE' || current.source.sourceVersion.status === 'unknown' ? 'failed' : 'passed', scope: [...proof.scope.paths] },
-          { name: 'declared-scope', status: scopeValid ? 'passed' : 'failed', scope: [...proof.scope.paths, ...proof.scope.entities] },
-          { name: 'referenced-evidence', status: current?.model && !scopedEvidenceProblems.length ? 'passed' : 'failed', scope: [...proof.scope.paths, ...proof.scope.entities] },
-        ] }, error,
-      };
-      const commitStarted = performance.now();
-      const committed = await this.persist('verification', proof, receipt);
-      this.counters.proofCommitMs += performance.now() - commitStarted;
-      return this.outcome(committed.receipt as VerifyReceipt, false, committed.seq);
+    // Only one proof per worktree may retain a first pass. Replays check the previous durable outcome.
+    const result = this.proofs.then(async () => {
+      this.proofActive = true;
+      try { return await this.verifyNext(proof, skillsRoot, scope); }
+      finally { this.proofActive = false; }
     });
+    this.proofs = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  private async verifyNext(proof: SyncProof, skillsRoot: string, scope: string): Promise<VerificationResult> {
+    const replay = await this.archive.replay<VerifyReceipt>(scope, proof.requestId, proof);
+    if (replay) return this.outcome(replay.receipt, true, replay.seq);
+    if (this.closed) throw new HarnessError('BUSY', 'The synchronization manager is stopping.');
+    this.activate(skillsRoot);
+    const epoch = this.state.sourceEpoch, generation = this.changeGeneration;
+    const stale = proof.sourceEpoch !== epoch;
+    if (stale) this.counters.staleProofs++;
+
+    // Pause between byte passes. An interrupted or unavailable scan can finish before the boundary.
+    let prepared!: () => void, resume!: () => void;
+    const firstPass = new Promise<void>(resolve => { prepared = resolve; });
+    const inQueue = new Promise<void>(resolve => { resume = resolve; });
+    const capture = stale ? Promise.resolve(null) : this.capture(skillsRoot, () => { prepared(); return inQueue; });
+    await Promise.race([firstPass, capture]);
+    const queued = performance.now();
+    return this.serial(async () => {
+      const entered = performance.now();
+      this.counters.proofQueueWaitMs += entered - queued;
+      resume();
+      try {
+        this.state.state = 'verifying';
+        const captured = await capture;
+        await Promise.allSettled([...this.classifiers.values()]);
+        const current = epoch === this.state.sourceEpoch && generation === this.changeGeneration ? captured : null;
+        return await this.commitProof(proof, current, epoch, generation);
+      } finally { this.counters.proofQueueHeldMs += performance.now() - entered; }
+    });
+  }
+
+  private async commitProof(proof: SyncProof, current: Capture | null, epoch: number, generation: number): Promise<VerificationResult> {
+    if (current) await this.apply(current);
+    const version = current?.source.sourceVersion ?? this.state.sourceVersion;
+    const revision = current ? current.model?.revision ?? null : this.state.modelRevision;
+    let error: VerifyReceipt['error'] = null;
+    const race = (): NonNullable<VerifyReceipt['error']> => {
+      const comparisons = [
+        ['sourceEpoch', proof.sourceEpoch, this.state.sourceEpoch],
+        ['captureEpoch', proof.sourceEpoch, epoch],
+        ['sourceVersion', proof.expectedSourceVersion, version],
+        ['modelRevision', proof.expectedModelRevision, revision],
+        ['captureGeneration', generation, this.changeGeneration],
+      ] as const;
+      const cause = !same(proof.expectedSourceVersion, version) ? 'source-version-changed'
+        : proof.expectedModelRevision !== revision ? 'model-changed' : 'observation-changed';
+      const changed = cause === 'source-version-changed' ? 'Files or the Git revision changed'
+        : cause === 'model-changed' ? 'The project model or its evidence changed' : 'A new file or Git notification arrived';
+      const recentInvalidations = this.recentInvalidations.filter(item => item.sourceEpoch > proof.sourceEpoch || item.generation > generation);
+      return { code: 'SYNC_RACE', message: `${changed} after review. Synchronization is still pending. Refresh the current state, review the declared scope, then submit a new declaration.`, details: {
+        conflicts: comparisons.filter(([, expected, actual]) => !same(expected, actual)).map(([field, expected, actual]) => ({ field, expected, actual })),
+        recovery: {
+          nextAction: 'refresh-review-and-submit-new-proof', statusCommand: ['harnessl3', 'sync', 'status', '--json'], reuseRequestId: false,
+          cause, reviewRequired: true, reviewScope: structuredClone(proof.scope),
+          path: recentInvalidations.at(-1)?.path ?? null, recentInvalidations,
+          current: { sourceEpoch: this.state.sourceEpoch, sourceVersion: structuredClone(version), modelRevision: revision, sourceScanRevision: this.state.sourceScanRevision },
+        },
+      } };
+    };
+    let scopeValid = false;
+    const evidenceProblems = current?.model ? referencedEvidenceProblems(current.model) : [];
+    const scopedEntities = new Set(proof.scope.entities);
+    const scopedEvidence = new Set(current?.model?.entities.filter(entity => scopedEntities.has(entity.id)).flatMap(entity => entity.evidenceIds));
+    let pathInScope = this.pathScope(proof.scope.paths);
+    const problemsInScope = () => evidenceProblems.filter(item => (item.file && pathInScope(item.file)) || scopedEvidence.has(item.evidenceId!));
+    let scopedEvidenceProblems = problemsInScope();
+    if (!current) error = race();
+    else if (!current.model) error = { code: 'MODEL_INVALID', message: 'The current model is invalid; no successful verification was recorded.' };
+    else if (current.source.sourceVersion.status === 'unknown' || !current.source.sourceScanRevision || this.state.sourceEpoch >= Number.MAX_SAFE_INTEGER) error = { code: 'SYNC_UNRESOLVED', message: 'The current source scope or invalidation epoch is unknown.' };
+    else if (proof.sourceEpoch !== this.state.sourceEpoch || proof.sourceEpoch !== current.epoch || this.changeGeneration !== current.generation || !same(proof.expectedSourceVersion, current.source.sourceVersion) || proof.expectedModelRevision !== current.model.revision) {
+      error = race();
+    } else {
+      try { pathInScope = this.pathScope(await this.validateScope(proof, current.model)); scopeValid = true; scopedEvidenceProblems = problemsInScope(); }
+      catch (failure) { error = { code: failure instanceof HarnessError ? failure.code : 'INVALID_ARGUMENT', message: failure instanceof Error ? failure.message : 'The declared scope could not be validated.' }; }
+      if (!error && this.changeGeneration !== current.generation) error = race();
+      if (!error && scopedEvidenceProblems.length) error = { code: 'SYNC_UNRESOLVED', message: 'Referenced evidence in the declared scope is changed, missing or unreadable; repair its current references before verifying.' };
+      if (!error && (proof.disposition === 'unresolved' || proof.checks.some(check => check.status !== 'passed'))) error = { code: 'SYNC_UNRESOLVED', message: 'The declaration or its checks leave unresolved work.' };
+    }
+    const successful = error === null;
+    this.state.proofId = randomUUID();
+    if (successful) {
+      this.materializePending();
+      this.state.pendingPaths = this.state.pendingPaths.filter(pending => !pathInScope(pending));
+      delete this.state.unattested; delete this.state.unattestedReason;
+      this.state.modelPending = evidenceProblems.length > 0; this.state.scanPending = false;
+      this.state.state = this.state.pendingPaths.length || this.state.modelPending ? 'pending' : 'verified';
+      if (this.state.state === 'verified') this.state.verifiedAt = this.instant();
+    } else this.state.state = error!.code === 'SYNC_RACE' ? 'pending' : 'failed';
+    const receipt: VerifyReceipt = {
+      result: { ...this.currentState(), declaration: proof, scopeStatus: successful ? 'passed' : 'failed', automaticChecks: [
+        { name: 'current-model', status: current?.model ? 'passed' : 'failed', scope: ['.harness/model', '.harness/evidence.json', '.harness/aliases.json'] },
+        { name: 'source-model-epoch-cas', status: !current?.model || error?.code === 'SYNC_RACE' || current.source.sourceVersion.status === 'unknown' ? 'failed' : 'passed', scope: [...proof.scope.paths] },
+        { name: 'declared-scope', status: scopeValid ? 'passed' : 'failed', scope: [...proof.scope.paths, ...proof.scope.entities] },
+        { name: 'referenced-evidence', status: current?.model && !scopedEvidenceProblems.length ? 'passed' : 'failed', scope: [...proof.scope.paths, ...proof.scope.entities] },
+      ] }, error,
+    };
+    const commitStarted = performance.now();
+    const committed = await this.persist('verification', proof, receipt);
+    this.counters.proofCommitMs += performance.now() - commitStarted;
+    return this.outcome(committed.receipt as VerifyReceipt, false, committed.seq);
   }
 
   close(): Promise<void> {
@@ -961,6 +1008,7 @@ export class FreshnessManager {
       if (this.observedNotification) clearTimeout(this.observedNotification);
       await Promise.allSettled([...this.classifiers.values()]);
       await this.running;
+      await this.proofs;
       await Promise.allSettled([...this.refreshes.values()].map(refresh => refresh.pending));
       await this.serial(async () => undefined);
     })();

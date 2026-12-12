@@ -161,4 +161,5 @@ docs/implementation/SKILL_ADOPTION_PLAN.md text eol=lf
 docs/implementation/SKILL_ADOPTION_SPEC.md text eol=lf
 tests/v1/installation-verifier.test.mjs text eol=lf
 tests/v1/sync-performance.test.mjs text eol=lf
+scripts/v1/sync-benchmark.mjs text eol=lf
 docs/implementation/SYNC_PERFORMANCE_SPEC.md text eol=lf

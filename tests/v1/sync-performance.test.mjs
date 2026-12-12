@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
 import { Runtime } from '../../build/core/runtime.js'
 import { fixture as runtimeFixture } from './helpers.mjs'
 import { WorkspaceRegistry } from '../../build/core/workspace.js'
@@ -38,7 +39,7 @@ async function fixture(t, git = false) {
     assert.equal(path.dirname(root), path.resolve(tmpdir()))
     await rm(root, { recursive: true, force: true, maxRetries: 3 })
   })
-  return { manager, seed }
+  return { manager, seed, work, serial }
 }
 
 for (const git of [true, false]) test('TC07 deep untracked includes respect ancestors and ignores in ' + (git ? 'Git' : 'directories'), async t => {
@@ -50,11 +51,94 @@ for (const git of [true, false]) test('TC07 deep untracked includes respect ance
   assert.ok(manager.currentState().sourceEpoch > state.sourceEpoch)
 })
 
+function declaration(state) {
+  return {
+    schemaVersion: 1, requestId: randomUUID(), phaseId: randomUUID(), target: state.target, sourceEpoch: state.sourceEpoch,
+    expectedSourceVersion: state.sourceVersion, expectedModelRevision: state.modelRevision,
+    scope: { paths: ['packages/a/src/joi/index.ts'], entities: [] }, disposition: 'no-semantic-change',
+    reason: 'fixture', checks: [{ name: 'fixture', status: 'passed', evidence: [] }],
+  }
+}
+
+for (const git of [true, false]) test('TC08 second pass catches silent queue-time edits in ' + (git ? 'Git' : 'directories'), async t => {
+  const { manager, seed, work, serial } = await fixture(t, git)
+  const baseline = await manager.status(seed)
+  manager.watcher.close()
+  const before = manager.metrics()
+  let readsAtQueue
+  manager.serial = operation => {
+    readsAtQueue = manager.metrics().fileReads - before.fileReads
+    return serial(async () => {
+      // No watcher invalidation. Even an undeclared same-size edit must invalidate this global binding.
+      await writeFile(path.join(work, 'apps/lib/x.ts'), 'edit')
+      return operation()
+    })
+  }
+  const proof = declaration(baseline)
+  try {
+    await assert.rejects(manager.verify(proof, seed), { code: 'SYNC_RACE' })
+  } finally { manager.serial = serial }
+  assert.equal(readsAtQueue, 3)
+  assert.equal(manager.metrics().fileReads - before.fileReads, 6)
+  assert.deepEqual(manager.currentState().pendingPaths, baseline.pendingPaths)
+  assert.equal(manager.currentState().scanPending, true)
+})
+
+test('TC08 unrelated commits run during the first pass and concurrent duplicates share one verification', async t => {
+  const { manager, seed, serial } = await fixture(t)
+  const baseline = await manager.status(seed)
+  const before = manager.metrics()
+  const proof = declaration(baseline)
+  const capture = manager.capture.bind(manager)
+  let probe
+  manager.capture = (...args) => {
+    const pending = capture(...args)
+    probe = serial(async () => manager.metrics().fileReads - before.fileReads)
+    return pending
+  }
+  const results = await Promise.all([manager.verify(proof, seed), manager.verify(proof, seed)])
+  assert.equal(await probe, 0)
+  assert.deepEqual(results.map(item => item.replayed).sort(), [false, true])
+  assert.equal(results[0].seq, results[1].seq)
+  const after = manager.metrics()
+  assert.equal(after.completeCaptures - before.completeCaptures, 1)
+  assert.equal(after.fileReads - before.fileReads, 6)
+  assert.equal(after.bytesRead - before.bytesRead, 24)
+  for (const name of ['enumerationMs', 'firstPassMs', 'secondPassMs', 'fileReadMs', 'fileOpenMs', 'fileHashMs', 'proofQueueHeldMs']) {
+    assert.ok(after[name] > before[name], name)
+  }
+})
+
+test('TC08 queue wait keeps the lease active and shutdown drains a prepared proof', async t => {
+  const { manager, seed, serial } = await fixture(t)
+  const baseline = await manager.status(seed)
+  manager.leaseMs = 100
+  let release, queued
+  const gate = new Promise(resolve => { release = resolve })
+  const waiting = new Promise(resolve => { queued = resolve })
+  manager.serial = operation => {
+    queued()
+    return serial(async () => { await gate; return operation() })
+  }
+  const attempt = manager.verify(declaration(baseline), seed)
+  await waiting
+  manager.serial = serial
+  await delay(250)
+  const watching = manager.metrics().watcher
+  const closing = manager.close()
+  release()
+  await closing
+  assert.equal(watching, true)
+  assert.equal((await attempt).scopeStatus, 'passed')
+  assert.ok(manager.metrics().proofQueueWaitMs >= 100)
+  assert.equal(manager.currentState().pendingPaths.length, 2)
+})
+
 test('TC08 stale and interrupted checks preserve pending and replay without a new capture', async t => {
   const { manager, seed } = await fixture(t)
   const state = await manager.status(seed)
   assert.equal(state.scanPending, false, JSON.stringify([state.diagnostics, manager.recentInvalidations]))
-  const proof = { schemaVersion: 1, requestId: randomUUID(), phaseId: randomUUID(), target: state.target, sourceEpoch: state.sourceEpoch, expectedSourceVersion: state.sourceVersion, expectedModelRevision: state.modelRevision, scope: { paths: ['packages/a/src/joi/index.ts'], entities: [] }, disposition: 'no-semantic-change', reason: 'fixture', checks: [{ name: 'fixture', status: 'passed', evidence: [] }] }
+  const proof = declaration(state)
   const original = manager.capture.bind(manager)
   manager.capture = (...args) => {
     const pending = original(...args)

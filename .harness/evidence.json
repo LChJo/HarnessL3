@@ -4,12 +4,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000001",
       "kind": "document",
-      "claim": "Baseline v0.62 requires durable short Web links, exact issued targets/deadlines and CLI-generated cards with legacy compatibility. Earlier decisions remain. v0.63 separates bounded control delivery from complete state and history. v0.65 covers early rejection, bounded retries and deep source scopes.",
+      "claim": "Baseline v0.62 requires durable short Web links, exact issued targets/deadlines and CLI-generated cards with legacy compatibility. Earlier decisions remain. v0.63 separates bounded control delivery from complete state and history. v0.65 covers early rejection, bounded retries and deep source scopes. v0.66 specifies the commit queue boundary and unchanged global binding.",
       "location": {
         "path": "docs/PROJECT_BASELINE.md"
       },
-      "hash": "05ec2ea70355e9ef77a3bb85f7ac31b06c83cafd0770fee1de87ee18fddd9fff",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "42197824c244f7fad2ff8994d123d9c4ad380699934249cd1e8c26e4a0b0f19a",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000002",
@@ -104,22 +104,22 @@
     {
       "id": "d6250000-0000-4000-8000-00000000000b",
       "kind": "source-code",
-      "claim": "Full Git source checks compare the exact registry-observed config ID and bytes; legacy ID compatibility does not bypass complete scans or strict epoch/proof CAS. Directory scans retain their original isolated policy. Directory traversal preserves deep includes and parent ignore rules. Batch-local parent deduplication retains pre-descent link checks.",
+      "claim": "Full Git source checks compare the exact registry-observed config ID and bytes; legacy ID compatibility does not bypass complete scans or strict epoch/proof CAS. Directory scans retain their original isolated policy. Directory traversal preserves deep includes and parent ignore rules. Batch-local parent deduplication retains pre-descent link checks. Compares ordered manifests by field and measures enumeration, byte passes, ordinary-file open, read and hashing.",
       "location": {
         "path": "core/source.ts"
       },
-      "hash": "d7f4c0993eb75668fcac7f84998e4dd03b7095ef0d6c36e9ffe801309345b0ba",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "dd894c0d0166cebb630a861ed58e2709b7e5e7275da6da28efce923a3012a2ca",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "d6250000-0000-4000-8000-00000000000c",
       "kind": "source-code",
-      "claim": "Native notifications update bounded in-memory pending state without history commits; explicit status checkpoints current state and only proof produces business archive. Lease expiry, rollback and strict CAS preserve invalidation. On loose roots a journal append below the checkpoint generation keeps the highest issued epoch and stays pending (CURRENT_STATE_EPOCH_REGRESSED). Windows ordinary Git directory change notifications that accompany fetch do not invalidate a declaration; concrete Git state, rename and unknown events remain conservative. Race receipts include bounded recent invalidations. Managed scans share a three-attempt status budget. Stale and interrupted proofs retain failed receipts without completing a redundant scan.",
+      "claim": "Native notifications update bounded in-memory pending state without history commits; explicit status checkpoints current state and only proof produces business archive. Lease expiry, rollback and strict CAS preserve invalidation. On loose roots a journal append below the checkpoint generation keeps the highest issued epoch and stays pending (CURRENT_STATE_EPOCH_REGRESSED). Windows ordinary Git directory change notifications that accompany fetch do not invalidate a declaration; concrete Git state, rename and unknown events remain conservative. Race receipts include bounded recent invalidations. Managed scans share a three-attempt status budget. Stale and interrupted proofs retain failed receipts without completing a redundant scan. One proof per worktree stages the first pass outside the commit queue. The second enumeration, byte pass, model checks, CAS and receipt stay serialized. Active proofs retain the lease.",
       "location": {
         "path": "core/freshness.ts"
       },
-      "hash": "d2aa353f064db673a3f6bc54d29215b30724939ebc28b2818b10c8b66e0599b4",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "a4e12a2280e820ee1add84279b0fe8ec11e9b81e644de8ef774f89645a665abb",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "d6250000-0000-4000-8000-00000000000d",
@@ -274,12 +274,12 @@
     {
       "id": "e94d7f43-9e04-4d1d-872f-b8125998f02e",
       "kind": "document",
-      "claim": "v0.57 specifies bounded pending state, leases, no background durable state, current checkpoint and retained explicit CAS plus legacy compatibility. Loose-root journal appends below the checkpoint generation keep the highest issued epoch and conservative pending. The Windows fetch correction distinguishes ordinary directory change events from concrete Git state changes and describes bounded race diagnostics. v0.65 specifies early rejection, bounded status retries and verified task preflight reuse.",
+      "claim": "v0.57 specifies bounded pending state, leases, no background durable state, current checkpoint and retained explicit CAS plus legacy compatibility. Loose-root journal appends below the checkpoint generation keep the highest issued epoch and conservative pending. The Windows fetch correction distinguishes ordinary directory change events from concrete Git state changes and describes bounded race diagnostics. v0.65 specifies early rejection, bounded status retries and verified task preflight reuse. v0.66 moves the first pass outside the shared queue and retains full revalidation inside.",
       "location": {
         "path": "docs/spec/observation-sync.md"
       },
-      "hash": "4478bfeb668a6837ee8062d74791a5aade7b981a56b81c44ebaa1642b56df965",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "fe787ecb6a0cdd0575e01e767add7cc810c8ddc1fc0891e575240f3708400e88",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "e553d996-f21a-4af0-bc7c-eec02753f102",
@@ -374,12 +374,12 @@
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified. Native GitHub run 47992741143 for 7aca6a4 completed successfully on Windows, Ubuntu and macOS, 472 tests each with zero failures; three native validation artifacts. The 2026-12-09 Windows fetch correction has two red-to-green regression cases and eleven passing focused tests; installation, Joi embedding and cross-platform verification remain separate. v0.65 records Windows synchronization results and limits.",
+      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified. Native GitHub run 47992741143 for 7aca6a4 completed successfully on Windows, Ubuntu and macOS, 472 tests each with zero failures; three native validation artifacts. The 2026-12-09 Windows fetch correction has two red-to-green regression cases and eleven passing focused tests; installation, Joi embedding and cross-platform verification remain separate. v0.65 records Windows synchronization results and limits. v0.66 records Windows queue and large workspace validation.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "2895c82acb9e8b0e5cb6208b26f1c90d618f304e5fbdea600b6809b4cb3b3c94",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "ed9a769bb5cba0b7d888edc36107430b7c52ce27daa63203141176fb386205b1",
+      "observedAt": "2026-12-12T14:44:59.140Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
@@ -574,12 +574,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000f",
       "kind": "document",
-      "claim": "Routes v0.62 short links and generated output cards to public contracts, retains earlier baseline and verification scope. v0.63 links the current bounded receipt contract.",
+      "claim": "Routes v0.62 short links and generated output cards to public contracts, retains earlier baseline and verification scope. v0.63 links the current bounded receipt contract. Links the v0.66 synchronization rules.",
       "location": {
         "path": "docs/spec/README.md"
       },
-      "hash": "ae7839683d960b69a75382c721fce5345831a0fca0ce89fa375af98cf3f11980",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "b9b99027ff68a5f4c5ab268cb8473055e3fde1a2ffca3a607b7da124e73b0bc6",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000010",
@@ -594,12 +594,12 @@
     {
       "id": "d6360000-0000-4000-8000-000000000011",
       "kind": "document",
-      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints. v0.63 requires explicit original receipt recovery for missing scope and preserves strict proof/CAS.",
+      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints. v0.63 requires explicit original receipt recovery for missing scope and preserves strict proof/CAS. Points to baseline v0.66.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "593e22ae533b7f5f42f4896e5628ed68204579770329ed23c856cea08c5e0768",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "a18c3af2c5361ff31f15268af81a42a793bc4753f273e978c739f90127027c55",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000012",
@@ -764,12 +764,12 @@
     {
       "id": "d6370000-0000-4000-8000-000000000005",
       "kind": "document",
-      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints. v0.63 requires explicit original receipt recovery for missing scope and preserves strict proof/CAS.",
+      "claim": "Current agent rules require explicit install routing, actual full acceptance and independent real-project consent and host loading, preserving authorization, permissions, history and earlier constraints. v0.63 requires explicit original receipt recovery for missing scope and preserves strict proof/CAS. Points to baseline v0.66.",
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "593e22ae533b7f5f42f4896e5628ed68204579770329ed23c856cea08c5e0768",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "a18c3af2c5361ff31f15268af81a42a793bc4753f273e978c739f90127027c55",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "c5cfe9cf-9cd7-47e0-9b89-7942dff8db74",
@@ -974,12 +974,12 @@
     {
       "id": "116a4c91-d92b-427b-8016-2fcaca15b51d",
       "kind": "document",
-      "claim": "Tracked evidence-referenced text uses LF across platforms, including the v0.60 installation-verifier regression fixture.",
+      "claim": "Tracked evidence-referenced text uses LF across platforms, including the v0.60 installation-verifier regression fixture. The isolated sync benchmark is also LF-pinned.",
       "location": {
         "path": ".gitattributes"
       },
-      "hash": "f14dbd7aa8521cd6ab507c2b7a6e2615e14bc715c391b1b06cec9ec009a7e0d2",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "917ad5853f6c4f67b37ad57e4768250fd0d6bf024f45433ee8d0d0291f588644",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "f9fd6a5e-1dc9-4263-94bd-68869da716e9",
@@ -1484,22 +1484,32 @@
     {
       "id": "bce010ec-4193-4e1a-b93d-cb29301e6f29",
       "kind": "source-code",
-      "claim": "Deep source scope, stale and interrupted receipt replay, and verified preparation regression tests.",
+      "claim": "Deep source scope, stale and interrupted receipt replay, and verified preparation regression tests. Silent changes during queue wait fail for both backends. Concurrent duplicates share one capture, independent commits can proceed, and lease renewal and shutdown cover the wait.",
       "location": {
         "path": "tests/v1/sync-performance.test.mjs"
       },
-      "hash": "ec6c47a99cdefcd2a17b1616c740d739c20638465358afedd639ba0c834ec4cb",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "3c47ee6dcc9d7d61cba8b183e5e3e76dcd1794c8c7293cbb2284880c1b2e36e0",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     },
     {
       "id": "aa0d3470-03c1-42db-b6b2-469084f80d84",
       "kind": "document",
-      "claim": "Measured Windows synchronization scenarios and retained full verification semantics.",
+      "claim": "Measured Windows synchronization scenarios and retained full verification semantics. Section 11 separates queue occupancy from elapsed time and concurrent worker measurements.",
       "location": {
         "path": "docs/implementation/SYNC_PERFORMANCE_SPEC.md"
       },
-      "hash": "432190cd814d2816407a18041d7dbec1d090a66c089ae5939bc2d5448684a25c",
-      "observedAt": "2026-12-12T14:12:22.669Z"
+      "hash": "5e8157bcffd1521f6d3aaac9d3068ded76678518fefa63021b313a54c7cd92a6",
+      "observedAt": "2026-12-12T14:39:57.607Z"
+    },
+    {
+      "id": "e5ec6e47-a7c2-4396-a889-76fa73e63d18",
+      "kind": "source-code",
+      "claim": "Isolated Git benchmark compares cold and warm status, scoped verification, shared queue wait and capture metrics across workspaces.",
+      "location": {
+        "path": "scripts/v1/sync-benchmark.mjs"
+      },
+      "hash": "cafc03db2e9f18ba6265adc55d9a994bd9a32d97ebd8b5b9dfcbdb7ff4be6a04",
+      "observedAt": "2026-12-12T14:39:57.607Z"
     }
   ]
 }
