@@ -1,5 +1,9 @@
 # 只读日志观测与源码同步
 
+v0.65（2026-12-12）在 Git 和普通目录中区分进入目录与纳入文件。未匹配但可能包含目标的祖先目录仍需检查忽略规则、链接和嵌套边界。每个 Git 分类批次在发起查询前重新检查不同父路径，进入子目录前再次核对。并发读取按路径顺序合并，不跨采集缓存文件内容。
+
+同工作区同技能根的并发 status 共享在途采集。内部字节竞态与外部通知合计最多三次尝试，重试前在提交队列外等 50 毫秒的稳定窗口，最多等四个窗口。仍有变化时保留 pending 和 SOURCE_CHANGING。verify 先核对原回执，再检查 epoch。已失效或采集中失效的声明返回 SYNC_RACE，未完成的检查不报通过，不清除 pending。成功仍需完整双遍采集和提交时版本比较。verified 任务可以复用本次 status 的完整结果准备上下文，提交时必须独立重读并归档。
+
 v0.64（2026-12-10，用户授权联合规格）：采集性能与 pending 语义修订。采集：两遍条目捕获改为有界并发（默认 8，超过 16 MiB 的文件串行读取），候选超过 1000 时 `git status` 改为整工作区一次查询后按范围过滤，祖先目录在一遍内只读一次并在该遍结束后重新读取（变为链接或被替换则该遍以 `SOURCE_SCAN_RACE` 失败并重扫）；未跟踪发现在分类和下钻前仍逐项重新检查祖先，不使用缓存。verify：只在提交队列内做一次完整采集，proof 绑定、采集起始 epoch 和采集 generation 的比较保留。pending：只增加与上一份完整 manifest 相比字节或条目类型变化的路径；策略变化，或没有字节变化的 Git 版本/状态变化，仍重挂整个范围；覆盖缺口（租约到期、服务重启、watcher 错误、Git 状态、配置、身份、状态库错误、未知事件）设置 `unattested:true` 与 `unattestedReason`，在一次成功 verify 之前 state 保持 pending，即使 pending 路径为空。范围：`source.includePatterns` 可选，语义与 `excludePatterns` 相同，未配置时策略编码与摘要不变。策略变化时新范围整体待核验，被新策略移出范围的路径离开 pending；每次采集后，仍存在但不在当前 manifest 且未被当前实体引用的路径离开 pending，已不存在的路径保留供删除核验。`sync status` 与 `sync verify` 回执增加 `unattested`、`unattestedReason` 和 `sourceScope`。两遍原字节核验、不跟随链接、严格 CAS 和旧历史不变。
 
 Windows Git 通知修正（2026-12-09）：`git fetch` 即使没有新提交，也可能触发 `.git`、`.git/objects` 和 `.git/refs/remotes` 下的目录 `change` 通知。只有确认该路径是普通目录时，才忽略这些伴随通知。实际 Git 状态文件、目录重命名、未知通知、显式证据和其他平台的通知保持原有失效规则；Windows Git 路径按大小写等价处理。完整扫描和 CAS 不变。`SYNC_RACE` 的 `recovery.path` 记录最近可定位的失效路径，未知时为 `null`；`recentInvalidations` 最多保存 8 条内存观测，不代表完整事件历史。失败回执继续保留原始诊断。

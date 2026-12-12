@@ -210,7 +210,13 @@ export class Runtime extends EventEmitter {
         return { sourceVersion: scanned.sourceVersion, sourceScanRevision: scanned.sourceScanRevision, archives: hashes.map(hash => ({ kind: 'snapshot' as const, hash })) }
       },
       onCommit: seq => this.emit('commit', { worktreeId: record.id, seq, kind: 'task' }),
-      beforeLive: async skillsRoot => { await freshness.status(skillsRoot) },
+      beforeLive: async skillsRoot => {
+        const state = await freshness.status(skillsRoot)
+        if (state.scanPending) throw new HarnessError('SOURCE_CHANGED', 'Source capture is still pending.', { diagnostics: state.diagnostics }, true)
+        const model = freshness.currentModel()
+        if (state.modelState !== 'valid' || !model || model.revision !== state.modelRevision) throw new HarnessError('MODEL_INVALID', 'A current valid model is required.', { diagnostics: state.diagnostics })
+        return { model, source: { sourceVersion: state.sourceVersion, sourceScanRevision: state.sourceScanRevision } }
+      },
       syncStatus: () => freshness.currentState(),
       externalDocuments: () => legacyDocuments,
     })

@@ -4,12 +4,12 @@
     {
       "id": "d6250000-0000-4000-8000-000000000001",
       "kind": "document",
-      "claim": "Baseline v0.62 requires durable short Web links, exact issued targets/deadlines and CLI-generated cards with legacy compatibility. Earlier decisions remain. v0.63 separates bounded control delivery from complete state and history.",
+      "claim": "Baseline v0.62 requires durable short Web links, exact issued targets/deadlines and CLI-generated cards with legacy compatibility. Earlier decisions remain. v0.63 separates bounded control delivery from complete state and history. v0.65 covers early rejection, bounded retries and deep source scopes.",
       "location": {
         "path": "docs/PROJECT_BASELINE.md"
       },
-      "hash": "6581e5f6edb1720c807eb384b96e510140f8dc444251118a94a4a6f5df479e3f",
-      "observedAt": "2026-12-08T04:21:55.195Z"
+      "hash": "05ec2ea70355e9ef77a3bb85f7ac31b06c83cafd0770fee1de87ee18fddd9fff",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000002",
@@ -34,42 +34,42 @@
     {
       "id": "d6250000-0000-4000-8000-000000000004",
       "kind": "source-code",
-      "claim": "Runtime retains isolated worktree resources and scoped archive recovery, exposes model sharing and logical IO metrics, and clears shared model retention on idle resource release. Background observation keeps the single-flight budget and rotates round-robin across worktree queues; diagnostics exposes queue metrics and the status projection clamps regressed epochs from the checkpoint.",
+      "claim": "Runtime retains isolated worktree resources and scoped archive recovery, exposes model sharing and logical IO metrics, and clears shared model retention on idle resource release. Background observation keeps the single-flight budget and rotates round-robin across worktree queues; diagnostics exposes queue metrics and the status projection clamps regressed epochs from the checkpoint. Supplies stable status captures to live tasks and exposes cumulative phase timing.",
       "location": {
         "path": "core/runtime.ts"
       },
-      "hash": "0d398363ac8c54e2aef330b5698cc1b6a41ee9c20c6b72328f7cdd97c47ec4ab",
-      "observedAt": "2026-11-26T09:27:41.794Z"
+      "hash": "f54ac95934873cd7d06a15989b8123d1b4e9d90c18d963f9edd90668f19923d7",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000005",
       "kind": "source-code",
-      "claim": "Registry preserves project/worktree identity and Git compatibility; format v2 is accepted only with the packed marker, v1 remains readable without silent migration.",
+      "claim": "Registry preserves project/worktree identity and Git compatibility; format v2 is accepted only with the packed marker, v1 remains readable without silent migration. Validates root-anchored include and exclude patterns.",
       "location": {
         "path": "core/workspace.ts"
       },
-      "hash": "0debfb8ef624c9e74a7199ad083e0e882211bbfde57680dabbb6cd816b76f401",
-      "observedAt": "2026-11-25T18:21:06.724Z"
+      "hash": "1b8d2f075205a13f579346221147877b83d13e1d15bd09a65a4a5d770f36af37",
+      "observedAt": "2026-12-12T14:13:05.000Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000006",
       "kind": "source-code",
-      "claim": "Model loading captures actual bytes and local evidence diagnostics, deduplicates repeated evidence reads per capture, shares immutable parsed structure and indexes by revision, and bounds retained versions.",
+      "claim": "Model loading captures actual bytes and local evidence diagnostics, deduplicates repeated evidence reads per capture, shares immutable parsed structure and indexes by revision, and bounds retained versions. Checks local evidence paths with bounded concurrency and preserves diagnostic order.",
       "location": {
         "path": "core/model.ts"
       },
-      "hash": "355d17dfdbeef23d8c70e2e6a27e823eb72f516f79ef85b87770fa5e56b35a71",
-      "observedAt": "2026-11-26T08:24:51.983Z"
+      "hash": "b682151a44640030cecba37506180191d75916a116edb16a7d089fcb086a93ba",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000007",
       "kind": "source-code",
-      "claim": "TaskService preserves actual task bindings and receipts, scoped recovery and bounded task deltas; skill-hub/4 delivers same-turn implementation, scoped waiting and concrete-blocker guidance through start/prompt without controlling host permissions.",
+      "claim": "TaskService preserves actual task bindings and receipts, scoped recovery and bounded task deltas; skill-hub/4 delivers same-turn implementation, scoped waiting and concrete-blocker guidance through start/prompt without controlling host permissions. Verified tasks use a prepared status binding and still independently recapture source inside the commit queue.",
       "location": {
         "path": "core/context.ts"
       },
-      "hash": "47e302f879489bc99d5a76c3796ffa8874f675ebbe14331ba89a31d8913da70c",
-      "observedAt": "2026-12-01T07:15:44.414Z"
+      "hash": "b470f97d22524378505e30dd190ec18d7ec97c9efbd4c1f8cd125f5626e69219",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6250000-0000-4000-8000-000000000008",
@@ -104,22 +104,22 @@
     {
       "id": "d6250000-0000-4000-8000-00000000000b",
       "kind": "source-code",
-      "claim": "Full Git source checks compare the exact registry-observed config ID and bytes; legacy ID compatibility does not bypass complete scans or strict epoch/proof CAS. Directory scans retain their original isolated policy.",
+      "claim": "Full Git source checks compare the exact registry-observed config ID and bytes; legacy ID compatibility does not bypass complete scans or strict epoch/proof CAS. Directory scans retain their original isolated policy. Directory traversal preserves deep includes and parent ignore rules. Batch-local parent deduplication retains pre-descent link checks.",
       "location": {
         "path": "core/source.ts"
       },
-      "hash": "dbfb4f7c523efcc80a3dc6ded1e6905181d8d19f8fe293e3a1d01cb30302a63f",
-      "observedAt": "2026-11-16T05:44:51.023Z"
+      "hash": "d7f4c0993eb75668fcac7f84998e4dd03b7095ef0d6c36e9ffe801309345b0ba",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6250000-0000-4000-8000-00000000000c",
       "kind": "source-code",
-      "claim": "Native notifications update bounded in-memory pending state without history commits; explicit status checkpoints current state and only proof produces business archive. Lease expiry, rollback and strict CAS preserve invalidation. On loose roots a journal append below the checkpoint generation keeps the highest issued epoch and stays pending (CURRENT_STATE_EPOCH_REGRESSED). Windows ordinary Git directory change notifications that accompany fetch do not invalidate a declaration; concrete Git state, rename and unknown events remain conservative. Race receipts include bounded recent invalidations.",
+      "claim": "Native notifications update bounded in-memory pending state without history commits; explicit status checkpoints current state and only proof produces business archive. Lease expiry, rollback and strict CAS preserve invalidation. On loose roots a journal append below the checkpoint generation keeps the highest issued epoch and stays pending (CURRENT_STATE_EPOCH_REGRESSED). Windows ordinary Git directory change notifications that accompany fetch do not invalidate a declaration; concrete Git state, rename and unknown events remain conservative. Race receipts include bounded recent invalidations. Managed scans share a three-attempt status budget. Stale and interrupted proofs retain failed receipts without completing a redundant scan.",
       "location": {
         "path": "core/freshness.ts"
       },
-      "hash": "548d231b0f7bc064c705a55d3f2192f21bec089a9a6a239e551eac06ded9d787",
-      "observedAt": "2026-12-09T05:38:13.925Z"
+      "hash": "d2aa353f064db673a3f6bc54d29215b30724939ebc28b2818b10c8b66e0599b4",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6250000-0000-4000-8000-00000000000d",
@@ -274,12 +274,12 @@
     {
       "id": "e94d7f43-9e04-4d1d-872f-b8125998f02e",
       "kind": "document",
-      "claim": "v0.57 specifies bounded pending state, leases, no background durable state, current checkpoint and retained explicit CAS plus legacy compatibility. Loose-root journal appends below the checkpoint generation keep the highest issued epoch and conservative pending. The Windows fetch correction distinguishes ordinary directory change events from concrete Git state changes and describes bounded race diagnostics.",
+      "claim": "v0.57 specifies bounded pending state, leases, no background durable state, current checkpoint and retained explicit CAS plus legacy compatibility. Loose-root journal appends below the checkpoint generation keep the highest issued epoch and conservative pending. The Windows fetch correction distinguishes ordinary directory change events from concrete Git state changes and describes bounded race diagnostics. v0.65 specifies early rejection, bounded status retries and verified task preflight reuse.",
       "location": {
         "path": "docs/spec/observation-sync.md"
       },
-      "hash": "8bc838c977ed1dd3917f994d09d7318af5beab6ad4fe7bf8d386b1ecb445e4fe",
-      "observedAt": "2026-12-09T05:38:13.925Z"
+      "hash": "4478bfeb668a6837ee8062d74791a5aade7b981a56b81c44ebaa1642b56df965",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "e553d996-f21a-4af0-bc7c-eec02753f102",
@@ -364,22 +364,22 @@
     {
       "id": "1e950683-1469-49c8-9164-d439932a7bf2",
       "kind": "source-code",
-      "claim": "Source regression fixtures include TC28 repeated and high-cardinality events, TC29 idle lease, TC30 restart/model rollback, ignored outputs, strict scoped proof and legacy archive compatibility. TC30 also covers an older writer appending below the checkpoint generation. TC08 exercises real no-op fetches during both complete captures on Windows, alongside directory versus state-file notifications and the race diagnostic path.",
+      "claim": "Source regression fixtures include TC28 repeated and high-cardinality events, TC29 idle lease, TC30 restart/model rollback, ignored outputs, strict scoped proof and legacy archive compatibility. TC30 also covers an older writer appending below the checkpoint generation. TC08 exercises real no-op fetches during the single verification capture on Windows, alongside directory versus state-file notifications and the race diagnostic path. Tests narrowed scopes, deletions, changed bytes and unattested restart gaps.",
       "location": {
         "path": "tests/v1/freshness.test.mjs"
       },
-      "hash": "f873ae899283fbe5049101e9bdf3446591ad7a535e0334761f6f128a1c292759",
-      "observedAt": "2026-12-09T05:38:13.925Z"
+      "hash": "b827d8921d8052c2f686512a15589faba37dcfeea176370070e4dd1b15d84b56",
+      "observedAt": "2026-12-12T14:13:05.001Z"
     },
     {
       "id": "45053a0a-4b0c-446a-b495-f43b34a6486c",
       "kind": "document",
-      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified. Native GitHub run 47992741143 for 7aca6a4 completed successfully on Windows, Ubuntu and macOS, 472 tests each with zero failures; three native validation artifacts. The 2026-12-09 Windows fetch correction has two red-to-green regression cases and eleven passing focused tests; installation, Joi embedding and cross-platform verification remain separate.",
+      "claim": "Records v0.62 actual local Windows global update and successful native three-platform GitHub CI for feature commit 0dc5f5b, complete install, old and short link redemption, unchanged user library and earlier verification evidence. v0.63 documents isolated Windows large receipt measurements and exact hash recovery. Actual Windows v0.63 global update verified package, both host skill copies, same data root, archived handoff and installed oversized receipts. First native CI failed the same two stderr tests on all three systems; pinned 24.12 regression red/green verified. Native GitHub run 47992741143 for 7aca6a4 completed successfully on Windows, Ubuntu and macOS, 472 tests each with zero failures; three native validation artifacts. The 2026-12-09 Windows fetch correction has two red-to-green regression cases and eleven passing focused tests; installation, Joi embedding and cross-platform verification remain separate. v0.65 records Windows synchronization results and limits.",
       "location": {
         "path": "docs/implementation/STATUS.md"
       },
-      "hash": "bb4273bde1d70084056f4698b7cf4439b01e98c3f34bd8203a33e2b6ae6b0904",
-      "observedAt": "2026-12-09T05:39:13.926Z"
+      "hash": "2895c82acb9e8b0e5cb6208b26f1c90d618f304e5fbdea600b6809b4cb3b3c94",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "c0bf2ca0-ae94-4381-9c25-b72abe3b2f30",
@@ -534,12 +534,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000b",
       "kind": "document",
-      "claim": "TC23/26/27 cover short-code length, generated card, exact target exchange, expiry, restart, cleanup, legacy compatibility and full installation exchange. TC07/08/22/23/27 include large receipt and exact cached recovery acceptance.",
+      "claim": "TC23/26/27 cover short-code length, generated card, exact target exchange, expiry, restart, cleanup, legacy compatibility and full installation exchange. TC07/08/22/23/27 include large receipt and exact cached recovery acceptance. TC07, TC08 and TC17 cover source capture, pending and epoch conflicts.",
       "location": {
         "path": "docs/spec/acceptance.md"
       },
-      "hash": "724ba836e825cdc9aedbcb7ac63557821039f0381baf4fcc9e7af549e0903de6",
-      "observedAt": "2026-12-08T04:21:55.195Z"
+      "hash": "d536d656e2de74cfbe4c133ed0711f5d379826e48d2117771c82e9d66fc10d70",
+      "observedAt": "2026-12-12T14:13:05.002Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000c",
@@ -554,12 +554,12 @@
     {
       "id": "d6360000-0000-4000-8000-00000000000d",
       "kind": "document",
-      "claim": "Defines web open url and cardMarkdown, short-link negotiation and signed-link compatibility alongside full install and independent operation contracts. v0.63 specifies byte budgets, full and paged recovery and preservation of complete proof/CAS. Node 24.12 fixed SQLite diagnostic is filtered without suppressing unrelated warnings.",
+      "claim": "Defines web open url and cardMarkdown, short-link negotiation and signed-link compatibility alongside full install and independent operation contracts. v0.63 specifies byte budgets, full and paged recovery and preservation of complete proof/CAS. Node 24.12 fixed SQLite diagnostic is filtered without suppressing unrelated warnings. Sync receipts include effective scope and unattested state.",
       "location": {
         "path": "docs/spec/cli-contract.md"
       },
-      "hash": "8668456b6d88b8987a0989ed8965a328f0c159c6e64b375a169b4d4b268967d9",
-      "observedAt": "2026-12-08T05:13:51.011Z"
+      "hash": "fbad6edc79b27b34c4547635aeb3054d54f73b0bfcad7cb6e492181b62257e37",
+      "observedAt": "2026-12-12T14:13:05.002Z"
     },
     {
       "id": "d6360000-0000-4000-8000-00000000000e",
@@ -578,8 +578,8 @@
       "location": {
         "path": "docs/spec/README.md"
       },
-      "hash": "dbc86a054afe0349c81ae038ce1338d054eed8519582596f1cec51126be5a354",
-      "observedAt": "2026-12-08T04:21:55.195Z"
+      "hash": "ae7839683d960b69a75382c721fce5345831a0fca0ce89fa375af98cf3f11980",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000010",
@@ -598,8 +598,8 @@
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "3f7f82ebf11030d750592b85892774f3e95036f660fe275f17b24a39d2616234",
-      "observedAt": "2026-12-08T04:21:55.195Z"
+      "hash": "593e22ae533b7f5f42f4896e5628ed68204579770329ed23c856cea08c5e0768",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "d6360000-0000-4000-8000-000000000012",
@@ -768,8 +768,8 @@
       "location": {
         "path": "AGENTS.md"
       },
-      "hash": "3f7f82ebf11030d750592b85892774f3e95036f660fe275f17b24a39d2616234",
-      "observedAt": "2026-12-08T04:21:55.195Z"
+      "hash": "593e22ae533b7f5f42f4896e5628ed68204579770329ed23c856cea08c5e0768",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "c5cfe9cf-9cd7-47e0-9b89-7942dff8db74",
@@ -954,12 +954,12 @@
     {
       "id": "f11ba75e-586a-4e73-916f-a588e214dc8a",
       "kind": "document",
-      "claim": "Directory workspace contract and isolated verification: docs/spec/contracts/source-policy.schema.json Reviewed for v0.44 directory workspace support and retained compatibility boundaries.",
+      "claim": "Directory workspace contract and isolated verification: docs/spec/contracts/source-policy.schema.json Reviewed for v0.44 directory workspace support and retained compatibility boundaries. The include list contains unique non-empty patterns.",
       "location": {
         "path": "docs/spec/contracts/source-policy.schema.json"
       },
-      "hash": "6dd5a97c1527786f87773306a34388b803d8c44d15964749055a254998b4a16c",
-      "observedAt": "2026-11-10T04:53:34.995Z"
+      "hash": "c8dbb40ea7319fdc5f7348eabdd6744b5b490d61ad8d5f385cf45d92d2e15c77",
+      "observedAt": "2026-12-12T14:13:05.003Z"
     },
     {
       "id": "01b35a6e-055b-477a-aa86-f0bb7b163c23",
@@ -978,8 +978,8 @@
       "location": {
         "path": ".gitattributes"
       },
-      "hash": "05bd946e4d3d6da66209768573633134c69cdab39099d89be083900884a4063c",
-      "observedAt": "2026-12-01T10:43:27.883Z"
+      "hash": "f14dbd7aa8521cd6ab507c2b7a6e2615e14bc715c391b1b06cec9ec009a7e0d2",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "f9fd6a5e-1dc9-4263-94bd-68869da716e9",
@@ -1434,12 +1434,12 @@
     {
       "id": "7bc4dfea-dd58-4099-8c85-91c2c3ee551d",
       "kind": "source-code",
-      "claim": "Conservative actual write-capacity check reuses a bounded free-space estimate and rejects insufficient space before durable write; operating system errors remain authoritative.",
+      "claim": "Conservative actual write-capacity check reuses a bounded free-space estimate and rejects insufficient space before durable write; operating system errors remain authoritative. Source and evidence leaf workers share a bounded FIFO.",
       "location": {
         "path": "core/io.ts"
       },
-      "hash": "2a88cbfb31c2191080357b06bf432d8ee959d0532c56e747b40c2983e4253e14",
-      "observedAt": "2026-11-25T18:21:06.724Z"
+      "hash": "1c6f0cc39d3be174b4699a7f688a4e1236aa09f55a5886ece883065b54a6605b",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     },
     {
       "id": "1e8f0d15-2ab8-4996-82e4-6ad105e1f040",
@@ -1464,12 +1464,12 @@
     {
       "id": "463eb25b-39f8-479a-a8ba-0b1ddc3efbd1",
       "kind": "source-code",
-      "claim": "Bounded CLI presentation, exact SHA-256 recovery, SQLite transactional delivery cache and stable field pages; original service and archived receipts unchanged. SQLite is loaded on demand, filtering only the known Node 24.12 experimental warning during synchronous loading.",
+      "claim": "Bounded CLI presentation, exact SHA-256 recovery, SQLite transactional delivery cache and stable field pages; original service and archived receipts unchanged. SQLite is loaded on demand, filtering only the known Node 24.12 experimental warning during synchronous loading. The bounded preview prioritizes source scope and coverage gaps.",
       "location": {
         "path": "cli/receipt.ts"
       },
-      "hash": "997c8e9d5c96706de9cd9e5905592aaa6840a5b4ac3a10d138668ad07358aaa0",
-      "observedAt": "2026-12-08T05:13:51.012Z"
+      "hash": "15d5b8a40f838ca700bb60771bf0a6ad91f32ad15f9408be197b9e60ddd3bbcd",
+      "observedAt": "2026-12-12T14:13:05.003Z"
     },
     {
       "id": "30788512-6455-4cd5-95c3-387fce8a4d03",
@@ -1480,6 +1480,26 @@
       },
       "hash": "63382f725213ee9b876093ba48911262adafe0a61a441ebfd7c930244890bdfc",
       "observedAt": "2026-12-08T05:13:51.012Z"
+    },
+    {
+      "id": "bce010ec-4193-4e1a-b93d-cb29301e6f29",
+      "kind": "source-code",
+      "claim": "Deep source scope, stale and interrupted receipt replay, and verified preparation regression tests.",
+      "location": {
+        "path": "tests/v1/sync-performance.test.mjs"
+      },
+      "hash": "ec6c47a99cdefcd2a17b1616c740d739c20638465358afedd639ba0c834ec4cb",
+      "observedAt": "2026-12-12T14:12:22.669Z"
+    },
+    {
+      "id": "aa0d3470-03c1-42db-b6b2-469084f80d84",
+      "kind": "document",
+      "claim": "Measured Windows synchronization scenarios and retained full verification semantics.",
+      "location": {
+        "path": "docs/implementation/SYNC_PERFORMANCE_SPEC.md"
+      },
+      "hash": "432190cd814d2816407a18041d7dbec1d090a66c089ae5939bc2d5448684a25c",
+      "observedAt": "2026-12-12T14:12:22.669Z"
     }
   ]
 }

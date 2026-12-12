@@ -7,6 +7,7 @@ import { canonicalJson, digest, sha256, parseJsonStrict } from './json.js'
 import { validateContract } from './contract.js'
 import { reportProgress } from './progress.js'
 import { permissionError } from './errors.js'
+import { mapBounded } from './io.js'
 import { documentGitDiagnostics } from './references.js'
 import type { Brief, ContextBody, Diagnostic, Directory, Entity, Evidence, ModelSnapshot, SourceVersion } from './types.js'
 
@@ -169,6 +170,18 @@ export async function loadModel(worktreeRoot: string): Promise<ModelSnapshot> {
     const diagnostics = localDiagnostics
     const proofIds = new Set<string>()
     const checkedEvidence = new Map<string, { hash: string } | { code: string }>()
+    const paths = new Set(evidenceJson.value.evidence.flatMap(proof => 'path' in proof.location ? [proof.location.path] : []))
+    await mapBounded([...paths], 4, async relative => {
+      const path = await evidencePath(root, relative)
+      try {
+        const bytes = await readFile(path)
+        evidenceReadBytes += bytes.byteLength
+        evidenceReads++
+        checkedEvidence.set(relative, { hash: sha256(bytes) })
+      } catch (error) {
+        checkedEvidence.set(relative, { code: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'EVIDENCE_MISSING' : 'EVIDENCE_UNREADABLE' })
+      }
+    })
     for (const proof of evidenceJson.value.evidence) {
       if (proofIds.has(proof.id)) diagnostics.push({ code: 'EVIDENCE_DUPLICATE', severity: 'error', file: '.harness/evidence.json', line: 1, column: 1, message: `Duplicate evidence UUID: ${proof.id}` })
       proofIds.add(proof.id)
@@ -177,19 +190,7 @@ export async function loadModel(worktreeRoot: string): Promise<ModelSnapshot> {
         if (proof.hash !== null || proof.observedAt !== null) diagnostics.push({ code: 'EVIDENCE_URL_UNKNOWN', severity: 'error', file: '.harness/evidence.json', line: 1, column: 1, message: `External URL evidence must leave hash/observedAt null: ${proof.id}` })
         continue
       }
-      const path = await evidencePath(root, proof.location.path)
-      let checked = checkedEvidence.get(path)
-      if (!checked) {
-        try {
-          const bytes = await readFile(path)
-          evidenceReadBytes += bytes.byteLength
-          evidenceReads++
-          checked = { hash: sha256(bytes) }
-        } catch (error) {
-          checked = { code: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'EVIDENCE_MISSING' : 'EVIDENCE_UNREADABLE' }
-        }
-        checkedEvidence.set(path, checked)
-      }
+      const checked = checkedEvidence.get(proof.location.path)!
       if ('hash' in checked) {
         if (proof.hash && checked.hash !== proof.hash) diagnostics.push({ code: 'EVIDENCE_CHANGED', severity: 'warning', file: proof.location.path, evidenceId: proof.id, message: `Evidence file bytes changed: ${proof.id}` })
       } else {

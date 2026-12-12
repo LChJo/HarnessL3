@@ -5,6 +5,42 @@ import { setTimeout } from 'node:timers/promises'
 import { canonicalJson, parseJsonStrict } from './json.js'
 import { HarnessError } from './errors.js'
 
+// One shared FIFO for leaf work across source scans and evidence reads. Workers must not
+// recursively acquire a slot. Transfer it directly to the oldest waiter on completion.
+let available = 16
+const waiting: Array<() => void> = []
+
+/**
+ * Run an async worker over items with bounded concurrency. Results keep item order, and the
+ * reported failure is the one a serial run would have reached first: after a failure only
+ * lower indexes start.
+ */
+export async function mapBounded<T, R>(items: readonly T[], concurrency: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array<R>(items.length)
+  const first: { failure: { index: number; error: unknown } | null } = { failure: null }
+  let next = 0
+  const run = async (): Promise<void> => {
+    for (;;) {
+      const index = next++
+      if (index >= items.length || (first.failure && index > first.failure.index)) return
+      if (available) available--
+      else await new Promise<void>(resolve => waiting.push(resolve))
+      try {
+        if (!first.failure || index < first.failure.index) results[index] = await worker(items[index]!, index)
+      }
+      catch (error) { if (!first.failure || index < first.failure.index) first.failure = { index, error } }
+      finally {
+        const resume = waiting.shift()
+        if (resume) resume()
+        else available++
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run))
+  if (first.failure) throw first.failure.error
+  return results
+}
+
 export const isErrno = (error: unknown, code: string): boolean => typeof error === 'object' && error !== null && 'code' in error && error.code === code
 export async function ensureDir(directory: string): Promise<void> { await mkdir(directory, { recursive: true, mode: 0o700 }) }
 const freeSpace = new Map<string, { checked: number; remaining: number }>()

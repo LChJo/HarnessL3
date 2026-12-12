@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import ignore from 'ignore';
 import { canonicalJson, digest, parseJsonStrict, sha256, validUnicode } from './json.js';
 import { canonicalPath, isWithin, samePath, safeRelative } from './paths.js';
-import { isErrno } from './io.js';
+import { isErrno, mapBounded } from './io.js';
 import { HarnessError, permissionError } from './errors.js';
 import type { Diagnostic, ProjectConfig, SourceVersion, WorktreeRecord } from './types.js';
 
@@ -139,6 +139,26 @@ export function isSourcePathIncluded(relative: string, input: ExclusionInput, sk
   return !patterns.some(pattern => ancestors.some(ancestor => exclusion(pattern).test(ancestor)));
 }
 
+/** Directories can lead to a match without belonging to the manifest themselves. */
+export function mayContainSource(relative: string, input: ExclusionInput, skills: string[] = []): boolean {
+  if (isSourcePathIncluded(relative, input, skills)) return true;
+  const { patterns, includes, prefixes } = settings(input, skills);
+  if (prefixes.some(prefix => relative === prefix || relative.startsWith(prefix + '/'))) return false;
+  const parts = relative.split('/');
+  if (patterns.some(pattern => parts.some((_, i) => exclusion(pattern).test(parts.slice(0, i + 1).join('/'))))) return false;
+  return includes.some(pattern => {
+    const segments = pattern.split('/');
+    for (const [index, part] of parts.entries()) {
+      const segment = segments[index];
+      if (!segment) return false;
+      // Globstars may consume several directories or none. Never prune a possible match.
+      if (segment.includes('**')) return true;
+      if (!exclusion(segment).test(part)) return false;
+    }
+    return parts.length < segments.length;
+  });
+}
+
 interface Candidate {
   path: string; tracked: boolean; modes: Set<string>; stages: Set<number>; directory: boolean;
   head?: { mode: string; oid: string }; index?: { mode: string; oid: string };
@@ -176,7 +196,7 @@ function gitRunner(root: string): GitRun {
 const line = (bytes: Buffer): string => decode(bytes, 'SOURCE_CONFIG_ENCODING').replace(/\r?\n$/, '');
 const gitCode = (error: unknown, expected: number): boolean => !!error && typeof error === 'object' && 'code' in error && error.code === expected;
 
-async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectConfig, prefixes: string[]): Promise<GitState> {
+async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectConfig, prefixes: string[], check: () => void): Promise<GitState> {
   const root = await canonicalPath(line(await run('rev-parse', '--show-toplevel')));
   const commonDir = await canonicalPath(line(await run('rev-parse', '--path-format=absolute', '--git-common-dir')));
   if (!samePath(root, worktree.root) || worktree.gitCommonDir === null || !samePath(commonDir, worktree.gitCommonDir) || config.projectId !== (worktree.configProjectId ?? worktree.projectId)) throw new ScanFailure('SOURCE_TARGET_CHANGED', 'The current Git/project identity does not match the registered target.');
@@ -231,7 +251,7 @@ async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectCo
   // Walk only ordinary directories and ask native Git to classify ignore rules.
   // Native Git for Windows may traverse junctions while listing untracked files;
   // avoiding that listing keeps junction targets outside the scanner entirely.
-  const discovered = await untrackedEntries(run, root, candidates, included);
+  const discovered = await untrackedEntries(run, root, candidates, config, prefixes, check);
   for (const candidate of discovered.entries) add(candidate.path + (candidate.directory ? '/' : ''), false);
   const untrackedTokens = [...candidates.values()].filter(candidate => !candidate.tracked).map(candidate => candidate.path).sort(compare);
   const statusTokens: string[] = [];
@@ -333,7 +353,7 @@ function* stdinChunks(values: Iterable<string>): Generator<string[]> {
 
 // Untracked discovery never trusts a cached ancestor: a directory that became a link while its
 // children waited in a batch must still be caught before Git classifies or the walk descends.
-async function untrackedEntries(run: GitRun, root: string, tracked: Map<string, Candidate>, included: (relative: string) => boolean): Promise<{ entries: { path: string; directory: boolean }[]; directories: string[]; ignoredDirectoryPrefixes: string[] }> {
+async function untrackedEntries(run: GitRun, root: string, tracked: Map<string, Candidate>, config: ProjectConfig, prefixes: string[], check: () => void): Promise<{ entries: { path: string; directory: boolean }[]; directories: string[]; ignoredDirectoryPrefixes: string[] }> {
   let frontier = [''];
   const directories: string[] = [];
   const entries: { path: string; directory: boolean }[] = [];
@@ -349,30 +369,45 @@ async function untrackedEntries(run: GitRun, root: string, tracked: Map<string, 
       bytes = 0;
       // Siblings may have waited in the batch. Never ask Git to classify a
       // descendant whose directory has since become a link.
-      for (const child of batch) if (!await checkParents(root, child.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared during classification.', child.path, true);
+      check();
+      // One fresh check per distinct parent chain within this Git input batch only.
+      const parents = new Map<string, string>();
+      for (const child of batch) parents.set(path.posix.dirname(child.path), child.path);
+      await mapBounded([...parents.values()], SCAN_CONCURRENCY, async relative => {
+        if (!await checkParents(root, relative)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared during classification.', relative, true);
+      });
+      check();
       const ignored = new Set<string>();
       try { for (const record of records(await run.input(['check-ignore', '--no-index', '-z', '--stdin'], Buffer.from(batch.map(child => child.path).join('\0') + '\0')))) ignored.add(validatePath(record)); }
       catch (error) { if (!gitCode(error, 1)) throw error; }
-      for (const child of batch) {
-        if (ignored.has(child.path)) { if (child.isDirectory) ignoredDirectoryPrefixes.push(child.path); continue; }
-        if (!child.isDirectory) { entries.push({ path: child.path, directory: false }); continue; }
-        // Classification can wait for sibling directories; recheck before any descent.
+      const nested = await mapBounded(batch.filter(child => child.isDirectory && !ignored.has(child.path)), SCAN_CONCURRENCY, async child => {
+        check();
         if (!await checkParents(root, child.path + '/.probe')) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared during discovery.', child.path, true);
         let nestedGit = false;
         try { await lstat(path.join(root, ...child.path.split('/'), '.git')); nestedGit = true; } catch (error) { if (!absent(error)) throw error; }
         if (await nestedProject(root, child.path)) throw new ScanFailure('SOURCE_NESTED_PROJECT', 'A nested HarnessL3 project is an independent source boundary. Review and explicitly exclude its relative path in source.excludePatterns.', child.path);
-        if (nestedGit) entries.push({ path: child.path, directory: true });
+        return nestedGit;
+      });
+      let directoryIndex = 0;
+      for (const child of batch) {
+        if (ignored.has(child.path)) { if (child.isDirectory) ignoredDirectoryPrefixes.push(child.path); continue; }
+        if (!child.isDirectory) { entries.push({ path: child.path, directory: false }); continue; }
+        if (nested[directoryIndex++]) {
+          if (!isSourcePathIncluded(child.path, config, prefixes)) throw new ScanFailure('SOURCE_NESTED_REPOSITORY', 'A nested repository blocks the selected source path.', child.path);
+          entries.push({ path: child.path, directory: true });
+        }
         else next.push(child.path);
       }
     };
     for (const relativeDirectory of frontier) {
+      check();
       if (relativeDirectory && !await checkParents(root, relativeDirectory + '/.probe')) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared during discovery.', relativeDirectory, true);
       directories.push(relativeDirectory);
       const children = await readdir(path.join(root, ...relativeDirectory.split('/').filter(Boolean)), { withFileTypes: true, encoding: 'buffer' });
       for (const child of children) {
         const name = decode(child.name);
         const relative = validatePath(relativeDirectory ? relativeDirectory + '/' + name : name);
-        if (!included(relative)) continue;
+        if (!(child.isDirectory() ? mayContainSource(relative, config, prefixes) : isSourcePathIncluded(relative, config, prefixes))) continue;
         if (tracked.has(relative) && !child.isDirectory()) continue;
         const size = Buffer.byteLength(relative, 'utf8') + 1;
         if (selected.length && bytes + size > STDIN_BATCH_BYTES) await flush();
@@ -436,17 +471,17 @@ class AncestorGuard {
     return true;
   };
   async verify(): Promise<void> {
-    for (const [directory, pending] of this.seen) {
+    await mapBounded([...this.seen], SCAN_CONCURRENCY, async ([directory, pending]) => {
       const state = await pending;
-      if (state.kind === 'link') continue;
+      if (state.kind === 'link') return;
       let current;
       try { current = await lstat(path.join(this.root, ...directory.split('/'))); } catch (error) { if (!absent(error)) throw error; current = null; }
       if (state.kind === 'missing') {
         if (current?.isSymbolicLink()) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source ancestor became a link during scanning.', directory, true);
-        continue;
+        return;
       }
       if (!current || current.isSymbolicLink() || !current.isDirectory() || current.dev + ':' + current.ino !== state.id) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory changed during scanning.', directory, true);
-    }
+    });
   }
 }
 
@@ -468,8 +503,8 @@ function readLargeFile<T>(operation: () => Promise<T>): Promise<T> {
  * source entries do not need it because their ancestors are verified around the read, either per
  * call or once per pass with a re-read after the pass.
  */
-async function ordinaryBytes(file: string, label: string, noFollow = true, resolve = true): Promise<{ bytes: Buffer; token: string }> {
-  const before = noFollow ? await lstat(file) : await stat(file);
+async function ordinaryBytes(file: string, label: string, noFollow = true, resolve = true, initial?: Awaited<ReturnType<typeof lstat>>): Promise<{ bytes: Buffer; token: string }> {
+  const before = initial ?? (noFollow ? await lstat(file) : await stat(file));
   if (!before.isFile()) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'The source entry is not an ordinary file.', label);
   const capture = async (): Promise<{ bytes: Buffer; token: string }> => {
     const actualBefore = resolve ? await realpath(file) : file;
@@ -509,38 +544,17 @@ async function sourceEntry(root: string, candidate: Candidate, parents: ParentCh
     return { path: candidate.path, entryKind: 'symlink', contentHash: sha256(Buffer.from(value, 'utf8')) };
   }
   if (!entry.isFile() || candidate.directory) throw new ScanFailure('SOURCE_UNSUPPORTED_ENTRY', 'Directory/gitlink or special-file source entries are unsupported.', candidate.path);
-  const captured = await ordinaryBytes(file, candidate.path, true, false);
+  const captured = await ordinaryBytes(file, candidate.path, true, false, entry);
   if (!await parents(candidate.path)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source ancestor changed during scanning.', candidate.path, true);
   return { path: candidate.path, entryKind: 'file', contentHash: sha256(captured.bytes) };
 }
 
-/**
- * Run an async worker over items with bounded concurrency. Results keep item order, and the
- * reported failure is the one a serial run would have reached first: after a failure only
- * lower indexes start.
- */
-async function mapBounded<T, R>(items: readonly T[], concurrency: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array<R>(items.length);
-  const first: { failure: { index: number; error: unknown } | null } = { failure: null };
-  let next = 0;
-  const run = async (): Promise<void> => {
-    for (;;) {
-      const index = next++;
-      if (index >= items.length || (first.failure && index > first.failure.index)) return;
-      try { results[index] = await worker(items[index]!, index); }
-      catch (error) { if (!first.failure || index < first.failure.index) first.failure = { index, error }; }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run));
-  if (first.failure) throw first.failure.error;
-  return results;
-}
-
 /** Capture every candidate with bounded concurrency, keeping candidate order. */
-async function captureEntries(root: string, candidates: Candidate[], phase: 'scanning-source' | 'verifying-source', completedBefore: number, total: number): Promise<SourceEntry[]> {
+async function captureEntries(root: string, candidates: Candidate[], phase: 'scanning-source' | 'verifying-source', completedBefore: number, total: number, check: () => void): Promise<SourceEntry[]> {
   const parents = new AncestorGuard(root);
   let completed = 0;
   const entries = await mapBounded(candidates, SCAN_CONCURRENCY, async candidate => {
+    check();
     const entry = await sourceEntry(root, candidate, parents.check);
     if (++completed % 64 === 0) reportProgress({ phase, completed: completedBefore + completed, total });
     return entry;
@@ -610,12 +624,13 @@ export async function isDirectoryPathIgnored(root: string, relative: string, dir
   return directoryIgnored(relative, directory, rules);
 }
 
-async function directoryState(root: string, config: ProjectConfig, prefixes: string[]): Promise<{ candidates: Candidate[]; rules: CapturedRules; token: string; ignoredDirectoryPrefixes: string[]; verify: () => Promise<void> }> {
+async function directoryState(root: string, config: ProjectConfig, prefixes: string[], check: () => void): Promise<{ candidates: Candidate[]; rules: CapturedRules; token: string; ignoredDirectoryPrefixes: string[]; verify: () => Promise<void> }> {
   try { await lstat(path.join(root, '.git')); throw new ScanFailure('SOURCE_TARGET_CHANGED', 'Git metadata appeared; resolve the workspace again before scanning.'); }
   catch (error) { if (!absent(error)) throw error; }
   const candidates: Candidate[] = [], sources: IgnoreSource[] = [], files: IgnoreRuleFile[] = [], tokens: string[] = [], directories: string[] = [], ignored: string[] = [];
   const directoryTokens = new Map<string, string>();
   const visit = async (relative: string, inherited: DirectoryRule[]): Promise<void> => {
+    check();
     if (relative && !await checkParents(root, relative + '/.probe')) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared.', relative, true);
     directories.push(relative);
     directoryTokens.set(relative, identity(await lstat(path.join(root, ...relative.split('/').filter(Boolean)))));
@@ -626,8 +641,8 @@ async function directoryState(root: string, config: ProjectConfig, prefixes: str
     for (const child of children) {
       const name = decode(child.name);
       const candidate = validatePath(relative ? relative + '/' + name : name);
-      if (!isSourcePathIncluded(candidate, config, prefixes)) continue;
       const directory = child.isDirectory() && !child.isSymbolicLink();
+      if (!(directory ? mayContainSource(candidate, config, prefixes) : isSourcePathIncluded(candidate, config, prefixes))) continue;
       if (directoryIgnored(candidate, directory, rules)) { if (directory) ignored.push(candidate); continue; }
       if (directory) {
         if (!await checkParents(root, candidate + '/.probe')) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared.', candidate, true);
@@ -646,13 +661,14 @@ async function directoryState(root: string, config: ProjectConfig, prefixes: str
   const verify = async (): Promise<void> => {
     // These tokens only detect late enumeration races; both complete byte passes remain mandatory.
     const currentRules: string[] = [];
-    for (const relative of directories) {
+    await mapBounded(directories, SCAN_CONCURRENCY, async relative => {
+      check();
       if (relative && !await checkParents(root, relative + '/.probe')) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared during verification.', relative, true);
       const directory = await lstat(path.join(root, ...relative.split('/').filter(Boolean)));
       if (directory.isSymbolicLink() || !directory.isDirectory() || identity(directory) !== directoryTokens.get(relative)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Directory entries changed during source capture.', relative || undefined, true);
       const captured = await captureDirectoryRule(root, (relative ? relative + '/' : '') + '.gitignore');
       if (captured) currentRules.push(captured.token);
-    }
+    });
     if (canonicalJson(currentRules.sort(compare)) !== rules.token) throw new ScanFailure('SOURCE_SCAN_RACE', 'Ignore rules changed during byte verification.', undefined, true);
   };
   await verify();
@@ -700,7 +716,11 @@ async function ignoreRules(run: GitRun, root: string, state: GitState): Promise<
     const parts = candidate.path.split('/');
     for (let index = 1; index < parts.length; index++) applicable.add(parts.slice(0, index).join('/') + '/.gitignore');
   }
-  for (const relative of [...applicable].sort(compare)) await capture('worktree', relative, path.join(root, ...relative.split('/')), true);
+  await mapBounded([...applicable], SCAN_CONCURRENCY, relative => capture('worktree', relative, path.join(root, ...relative.split('/')), true));
+  const order = (a: Pick<IgnoreSource, 'origin' | 'path'>, b: Pick<IgnoreSource, 'origin' | 'path'>) => compare(a.origin, b.origin) || compare(a.path ?? '', b.path ?? '');
+  sources.sort(order);
+  files.sort(order);
+  privateTokens.sort(compare);
   return { rules: { schemaVersion: 1, kind: 'git-ignore-rules', content: { ignoreCase: ignoreCaseValue === 'true', sources } }, files, token: canonicalJson(privateTokens) };
 }
 
@@ -729,12 +749,17 @@ async function currentConfig(root: string, config: ProjectConfig): Promise<strin
   }
 }
 
+export class ScanInterrupted extends Error {}
+interface ScanControl { check: () => void; onRace: () => never }
+
 /** Capture a reproducible source scope, without interpreting file contents. */
-export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig, skillsRoot: string): Promise<SourceScan> {
+export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig, skillsRoot: string, control?: ScanControl): Promise<SourceScan> {
+  const check = control?.check ?? (() => {});
   reportProgress({ phase: 'scanning-source' });
   const result: SourceScan = { sourceVersion: { head: null, treeHash: null, status: 'unknown' }, sourceScanRevision: null, manifest: null, policy: null, diagnostics: [], ignoreRules: null, ignoreRuleFiles: [] };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      check();
       for (const pattern of [...config.source.excludePatterns, ...(config.source.includePatterns ?? [])]) exclusion(pattern);
       const root = await canonicalPath(worktree.root);
       const actualSkills = await canonicalPath(skillsRoot);
@@ -742,16 +767,16 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
       const configToken = await currentConfig(root, config);
       if (worktree.kind === 'directory') {
         if (!samePath(root, worktree.root) || config.projectId !== worktree.projectId) throw new ScanFailure('SOURCE_TARGET_CHANGED', 'The directory/project identity changed.');
-        const before = await directoryState(root, config, prefixes);
+        const before = await directoryState(root, config, prefixes, check);
         result.ignoreRules = before.rules.rules; result.ignoreRuleFiles = before.rules.files;
         result.ignoredDirectoryPrefixes = before.ignoredDirectoryPrefixes;
         result.policy = policy(config, prefixes, before.rules.rules);
         Object.assign(result.policy.content, { scannerVersion: 'directory-scanner/1', candidateSet: 'filesystem', gitIgnoreMode: 'directory-files' });
         result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
-        const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2);
-        const after = await directoryState(root, config, prefixes);
+        const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check);
+        const after = await directoryState(root, config, prefixes, check);
         if (before.token !== after.token || before.rules.token !== after.rules.token || configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Directory entries or rules changed during scanning.', undefined, true);
-        const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length);
+        const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length, check);
         if (canonicalJson(entries) !== canonicalJson(verified)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during scanning.', undefined, true);
         await after.verify();
         if (configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_CONFIG_CHANGED', 'The source configuration changed during byte verification.', '.harness/project.json', true);
@@ -761,7 +786,7 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
         return result;
       }
       const run = gitRunner(root);
-      const before = await gitState(run, worktree, config, prefixes);
+      const before = await gitState(run, worktree, config, prefixes, check);
       result.sourceVersion.head = before.head;
       result.ignoredDirectoryPrefixes = before.ignoredDirectoryPrefixes;
       const rules = await ignoreRules(run, root, before);
@@ -769,11 +794,11 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
       result.ignoreRuleFiles = rules.files;
       result.policy = policy(config, prefixes, rules.rules);
       result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
-      const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2);
-      const after = await gitState(run, worktree, config, prefixes);
+      const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check);
+      const after = await gitState(run, worktree, config, prefixes, check);
       const afterRules = await ignoreRules(run, root, after);
       if (before.token !== after.token || rules.token !== afterRules.token || configToken !== await currentConfig(root, config)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Git state or ignore policy changed during the source scan.', undefined, true);
-      const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length);
+      const verified = await captureEntries(root, after.candidates, 'verifying-source', entries.length, entries.length + after.candidates.length, check);
       if (canonicalJson(entries) !== canonicalJson(verified)) throw new ScanFailure('SOURCE_SCAN_RACE', 'Source bytes changed during the source scan.', undefined, true);
       result.manifest = { schemaVersion: 1, kind: 'source-manifest', content: { entries } };
       result.sourceVersion = { head: before.head, treeHash: digest('source-manifest', result.manifest.content), status: before.dirty ? 'dirty' : 'clean' };
@@ -782,7 +807,9 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
     } catch (error) {
       const permission = permissionError(error);
       if (permission) throw permission;
+      if (error instanceof ScanInterrupted) throw error;
       const failure = error instanceof ScanFailure ? error : new ScanFailure('SOURCE_SCAN_UNAVAILABLE', 'The complete source scope could not be scanned.');
+      if (failure.race) control?.onRace();
       if (failure.race && attempt === 0) { result.policy = null; result.sourceScanRevision = null; result.ignoreRules = null; result.ignoreRuleFiles = []; continue; }
       result.sourceVersion = { head: result.sourceVersion.head, treeHash: null, status: 'unknown' };
       result.manifest = null;

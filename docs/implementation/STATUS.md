@@ -1,5 +1,9 @@
 # 正式首版实施状态
 
+## v0.65 同步采集与任务复用（2026-12-12）
+
+[两轮实测](SYNC_PERFORMANCE_SPEC.md)覆盖 Windows 8,801 条目、九个声明文件、扫描中通知、过期声明和重新核验。首次定向回归 153 项通过，Windows 跳过 POSIX 非 UTF-8 文件名用例。另行验证真实 Runtime 中 verified 任务准备阶段复用 status、提交阶段独立采集，snapshot 不触发采集。未执行跨平台和十万文件验收。
+
 ## v0.64 同步性能与增量核验（2026-12-10）
 
 用户授权[联合规格](SYNC_PERFORMANCE_SPEC.md)并确认 D-A 至 D-D。本轮只验证 Windows 本地候选（Node.js 24.22.3，git 2.51.0.windows.1）。

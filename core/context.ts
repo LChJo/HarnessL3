@@ -22,13 +22,14 @@ const ROUTER_VERSION = 'skill-hub/4'
 const projectionRevisions = { eventProjection: 'business-headers/2', taskProjection: 'compact-batches/1' }
 const hashPattern = /^[a-f0-9]{64}$/
 interface SourceState { sourceVersion: SourceVersion; sourceScanRevision: string | null; archives?: ArchiveReference[] }
+interface PreparedSource { model: ModelSnapshot; source: SourceState }
 interface FrozenTask extends TaskRecord { sourceArchives?: ArchiveReference[] }
 interface FrozenBatch extends TaskBatch { binding: Binding; catalog: SkillBrief[] }
 interface TaskPayload { kind: 'task'; task: TaskRecord | TaskDelta; operation?: string; source?: 'cli' | 'web' }
 interface Options {
   worktree: WorktreeRecord; archive: Archive; index: SearchIndex
   source: (skillsRoot: string) => Promise<SourceState>
-  now?: () => Date; onCommit?: (seq: number) => void; syncStatus?: () => unknown | Promise<unknown>; beforeLive?: (skillsRoot: string) => Promise<void>
+  now?: () => Date; onCommit?: (seq: number) => void; syncStatus?: () => unknown | Promise<unknown>; beforeLive?: (skillsRoot: string) => Promise<PreparedSource>
   externalDocuments?: () => IndexDocument[]
   browse?: boolean
   browseTaskId?: string
@@ -359,11 +360,11 @@ export class TaskService {
     if (task?.closedAt) throw new HarnessError('TASK_CLOSED', 'The context task is closed; create a new task to retrieve current context.')
     if (task && expired(task, this.instant())) throw new HarnessError('TASK_EXPIRED', 'This task has exceeded its 60-day activity window; create a new task.')
   }
-  private async current(skillsRoot: string, withCatalog: boolean): Promise<{ model: ModelSnapshot; source: SourceState; catalog?: SkillCatalog }> {
+  private async current(skillsRoot: string, withCatalog: boolean, prepared?: PreparedSource): Promise<{ model: ModelSnapshot; source: SourceState; catalog?: SkillCatalog }> {
     this.active()
     const config = validateContract<ProjectConfig>('project-config', await readJson(path.join(this.worktree.root, '.harness', 'project.json')))
     if (config.projectId !== (this.worktree.configProjectId ?? this.worktree.projectId)) throw new HarnessError('TARGET_CONFLICT', 'The live project identity differs from the registered worktree.')
-    const [model, source, catalog] = await Promise.all([loadModel(this.worktree.root), this.source(skillsRoot), withCatalog ? scanSkills(skillsRoot) : Promise.resolve(undefined)])
+    const [model, source, catalog] = await Promise.all([prepared?.model ?? loadModel(this.worktree.root), prepared?.source ?? this.source(skillsRoot), withCatalog ? scanSkills(skillsRoot) : Promise.resolve(undefined)])
     if (!source || !hashPattern.test(source.sourceScanRevision ?? '') || source.sourceVersion?.status === 'unknown' || !hashPattern.test(source.sourceVersion?.treeHash ?? '')) throw new HarnessError('SOURCE_CHANGED', 'A complete current source fingerprint is required before retrieving live context.', { source })
     if (catalog && (!catalog.valid || !catalog.revision)) throw new HarnessError('CATALOG_INVALID', 'The current skill directory is invalid.', { diagnostics: catalog.diagnostics })
     return { model, source, catalog }
@@ -532,7 +533,6 @@ export class TaskService {
       this.active()
       const skillsRoot = typeof skills === 'string' ? skills : await skills()
       const snapshot = operation === 'task start' ? flag(request, 'mode') !== 'verified' : this.task(normalized.value.taskId as string).binding.mode === 'snapshot'
-      if (!snapshot && operation !== 'task close') await this.beforeLive?.(skillsRoot)
       if (operation === 'task close') return await this.serial(async () => {
         const replay = await this.replay(request, normalized.scope, normalized.value)
         if (replay) return replay
@@ -559,8 +559,9 @@ export class TaskService {
         if (input.binding.catalogRevision !== initial.binding.catalogRevision) throw new HarnessError('CATALOG_CHANGED', 'Selection catalog binding does not match the latest unselected prompt.')
       }
       if (operation === 'context query' && (normalized.input as QueryRequest).expectedModelRevision !== initial.binding.modelRevision) throw new HarnessError('VERSION_CONFLICT', 'The query expectedModelRevision differs from the task binding.')
-      const capture = () => snapshot ? this.snapshotCurrent(skillsRoot, operation !== 'context query', initial) : this.current(skillsRoot, operation !== 'context query')
-      const captured = await capture()
+      const capture = (prepared?: PreparedSource) => snapshot ? this.snapshotCurrent(skillsRoot, operation !== 'context query', initial) : this.current(skillsRoot, operation !== 'context query', prepared)
+      // Only preparation may use the status capture. The queued call below reads and archives fresh bytes.
+      const captured = await capture(snapshot ? undefined : await this.beforeLive?.(skillsRoot))
       this.versions(initial, captured, operation === 'task select' && !stage)
       const selected = operation === 'task select' ? captureSkills(captured.catalog!, (normalized.input as SelectionRequest).skills) : undefined
       return await this.serial(async () => {
@@ -600,7 +601,7 @@ export class TaskService {
   }
   private async start(request: CommandRequest, normalized: ReturnType<TaskService['normalized']>, skillsRoot: string): Promise<Envelope> {
     const snapshot = flag(request, 'mode') !== 'verified'
-    const captured = await (snapshot ? this.snapshotCurrent(skillsRoot, true) : this.current(skillsRoot, true))
+    const captured = await (snapshot ? this.snapshotCurrent(skillsRoot, true) : this.current(skillsRoot, true, await this.beforeLive?.(skillsRoot)))
     reportProgress({ phase: 'waiting-to-commit' })
     return this.serial(async () => {
       const replay = await this.replay(request, normalized.scope, normalized.value)

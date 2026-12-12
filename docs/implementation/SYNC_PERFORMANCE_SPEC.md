@@ -1,6 +1,6 @@
-# 同步性能与增量核验联合规格（提案）
+# 同步性能与增量核验联合规格
 
-- 状态：**HarnessL3 侧已实施（基准 v0.64），Joi-pi 侧未实施**。已同步 `PROJECT_BASELINE.md`、`docs/spec/observation-sync.md`、`docs/spec/cli-contract.md`、`docs/spec/acceptance.md` 和 `docs/implementation/STATUS.md`。
+- 当前进展见第 10 节。前九节保留 v0.64 的设计、决策和当时实测。
 - 范围：HarnessL3（`I:\AI\HarnessL3`）与 Joi-pi（`I:\AI\Joi-pi`）两侧。
 - 关联：`docs/spec/observation-sync.md`、`docs/spec/cli-contract.md`、`docs/spec/acceptance.md`（TC07/08/17/22/23/27）、`docs/implementation/ARCHITECTURE_REDESIGN_SPEC.md`、D07/D08/D09/D14。
 - 起因：Joi-pi 仓库的同步状态长期 pending，`sync status` 单次约 43 秒，首次冷调用超过 CLI 120 秒等待预算，`sync verify` 需要两次全量采集。
@@ -252,4 +252,19 @@ Joi-pi 工作区（7,192 个条目）直接调用 `scanSource` 的实测，Windo
 - S8 增加：覆盖缺口原因细分为八类。
 - S5 补充（收窄范围后的实测发现）：策略变化时移出范围的路径离开 pending，仍被实体引用的路径保留；每次采集后范围外仍存在的未引用路径离开 pending，已不存在的路径保留。
 
-未完成：10 万文件规模的实测、Linux/macOS、完整 `tests/v1` 全量。Joi-pi 侧 P1–P6 尚未实施。
+当时未完成 10 万文件规模实测、Linux/macOS 和完整 tests/v1 验证。
+
+## 10. v0.65 两轮优化与复测（2026-12-12）
+
+在 Windows、Node 24.22.3 上创建隔离的 Git 仓库，包含 88 个目录各 100 个未跟踪的小型 TypeScript 文件和一个 package.json。使用 operational Archive 与 CurrentStateStore，首次 status 后连续三轮，每轮声明九个文件。下表是直接调用 FreshnessManager 的中位数，单位为毫秒，不含 CLI 进程及网络开销。
+
+| 操作 | 964ef86 | 两轮后 |
+| --- | ---: | ---: |
+| 热 status | 8192 | 5205 |
+| verify 启动 100 ms 后注入 package.json 通知 | 7964 | 341 |
+| 使用旧 epoch 和新请求 ID | 8002 | 128 |
+| 刷新后成功 verify | 7352 | 5555 |
+
+原请求重放仍返回原回执。过期声明的三次采集均被省去，三次中途通知均中断采集。单次运行的源码采集累计约 59.18 秒，模型读取 0.36 秒，应用结果 0.49 秒，证明提交 1.18 秒。各计数器为进程内累计值。并发状态请求共用在途工作，重试共享三次预算。每次 Git ignore 输入前按不同父路径检查，目录下钻仍重新核对。源码、规则、目录复核和证据的并发叶任务共用 16 个名额。verified 任务准备复用本次稳定 status，提交时独立采集。
+
+Joi 集成使用原回执分页和空闲预采集失效保护。两边通过显式同步交接已提交的构建包，具体操作以 Joi 仓库发行说明为准。后续优先分解两遍字节读取和 Git 枚举成本并测量队列等待。在没有并发排队和局部证明安全性的实测前，不更改全局版本绑定或放宽成功条件。三个样本不能说明尾延迟。

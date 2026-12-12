@@ -72,14 +72,14 @@ model {
         version "2"
       }
       runtime = component "用例编排 · runtime.ts" {
-        description "Runtime按真实目标装配任务、当前同步态与明确日志订阅。普通snapshot/handoff不读取无关历史正文；旧格式先核对journal结构，新压缩格式按事务头及目标定位。archive audit独立检查全部历史和引用，仅只读审计接受协作取消且不伪报完整性。runtime diagnostics返回逻辑IO、资源/内存、最近延迟、模型共享及后台队列计数。闲置资源释放、共享模型缓存清理、当前态SSE与业务提交游标分开；后台观测保持全局单飞并按工作区轮转公平调度，前台请求不进入后台队列。loose兼容根上journal代次落后于checkpoint时，状态投影取已签发最高代次并保守pending。保留requestId、目标隔离、身份修复前持久pending、原回执和未知范围。"
+        description "Runtime按真实目标装配任务、当前同步态与明确日志订阅。普通snapshot/handoff不读取无关历史正文；旧格式先核对journal结构，新压缩格式按事务头及目标定位。archive audit独立检查全部历史和引用，仅只读审计接受协作取消且不伪报完整性。runtime diagnostics返回逻辑IO、资源/内存、最近延迟、模型共享、采集各阶段耗时及后台队列计数。闲置资源释放、共享模型缓存清理、当前态SSE与业务提交游标分开；后台观测保持全局单飞并按工作区轮转公平调度，前台请求不进入后台队列。loose兼容根上journal代次落后于checkpoint时，状态投影取已签发最高代次并保守pending。保留requestId、目标隔离、身份修复前持久pending、原回执和未知范围。"
         metadata {
           harness_id "c6250000-0000-4000-8000-000000000012"
           brief "按需资源与操作级档案核验、显式全量审计及当前态投影。"
           source "fact"
           status "verified"
           evidence "d6250000-0000-4000-8000-000000000004 0e67a30f-f14f-43b0-9fe7-9a7ab414c9d5 47a9761c-8c69-4907-926f-744ddf8e6ce5 d6360000-0000-4000-8000-000000000006 3fc94f45-8e43-4204-88e3-ad6962f39a5b"
-          version "14"
+          version "15"
         }
       }
       workspace = component "项目身份 · workspace.ts" {
@@ -94,14 +94,14 @@ model {
         }
       }
       model = component "文本模型 · model.ts" {
-        description "loadModel读取目标worktree中LikeC4、证据和别名的实际字节，校验身份、元数据及引用；同revision跨工作区共享不可变解析结构、布局与目录索引，同版本并发合并，有界缓存随空闲资源释放。每次独立校验实际证据及Git归属，同次重复证据路径只读一次，诊断按evidenceId生成；不改变原快照或来源核验。证据格式先校验再解析引用，未声明关系类型给准确DSL修正方式。"
+        description "loadModel读取目标worktree中LikeC4、证据和别名的实际字节，校验身份、元数据及引用；同revision跨工作区共享不可变解析结构、布局与目录索引，同版本并发合并，有界缓存随空闲资源释放。每次独立校验实际证据及Git归属，同次重复证据路径只读一次，按共享并发额度读取，诊断按evidenceId生成；不改变原快照或来源核验。证据格式先校验再解析引用，未声明关系类型给准确DSL修正方式。"
         metadata {
           harness_id "c6250000-0000-4000-8000-000000000005"
           brief "解析LikeC4与证据/别名，校验稳定身份并生成目录、正文和结构视图。"
           source "fact"
           status "verified"
           evidence "d6250000-0000-4000-8000-000000000006 1e8f0d15-2ab8-4996-82e4-6ad105e1f040"
-          version "4"
+          version "5"
         }
       }
       modelMaintenance = component "模型演进 · model-maintenance.ts" {
@@ -127,14 +127,14 @@ model {
         }
       }
       context = component "任务上下文 · context.ts" {
-        description "TaskService默认snapshot捕获模型与技能目录，来源unknown；verified保持完整来源核验。联合选择、精准读取、阶段追加、60天活动及原回执幂等保持。skill-hub/4指导已授权任务同轮执行及真实阻塞恢复，start/prompt共用路由；不控制宿主权限，历史回执原版本保持。旧格式完整任务记录兼容；packed后续任务提交由task-delta记录变化字段、packet增量及新批次，按原前序提交重构，业务回执原字节由内容存储保留；delta链每32次操作落一次全量基线，读取与全量审计重构成本有界。冷入口按头定位，不先打开无关正文或派生搜索；历史列表仅metadata核验，显式请求严格核对原记录与相关引用。"
+        description "TaskService默认snapshot捕获模型与技能目录，来源unknown；verified 复用稳定状态准备上下文，在提交队列内重新完整核验。联合选择、精准读取、阶段追加、60天活动及原回执幂等保持。skill-hub/4指导已授权任务同轮执行及真实阻塞恢复，start/prompt共用路由；不控制宿主权限，历史回执原版本保持。旧格式完整任务记录兼容；packed后续任务提交由task-delta记录变化字段、packet增量及新批次，按原前序提交重构，业务回执原字节由内容存储保留；delta链每32次操作落一次全量基线，读取与全量审计重构成本有界。冷入口按头定位，不先打开无关正文或派生搜索；历史列表仅metadata核验，显式请求严格核对原记录与相关引用。"
         metadata {
           harness_id "c6250000-0000-4000-8000-000000000006"
           brief "绑定当前模型、精确上下文与增量任务记录，按目标重建原回执。"
           source "fact"
           status "verified"
           evidence "d6250000-0000-4000-8000-000000000007 eacd2b8f-d6ba-4aa7-9d8a-1536b33662d9 aa0b2a7a-539a-423c-9775-d95d64f6dc52 18e28937-86a0-4c30-82c1-f350b72a342b 9a41ca91-cf24-42ec-8d0c-a9a9af21cf73"
-          version "16"
+          version "17"
         }
       }
       skills = component "技能文件 · skills/catalog" {
@@ -215,14 +215,14 @@ model {
         }
       }
       source = component "源码与同步 · source/freshness" {
-        description "FreshnessManager即时保守标pending，普通后台通知、合并增量观测不创建业务快照或Journal。按需租约、分类与路径批次有界，未知覆盖/过量路径标整工作区待核验，空闲释放监听，不周期全扫。显式status执行完整双遍原字节/策略/模型检查并替换SQLite当前态；显式verify保留严格CAS、字节回退、局部scopeStatus、原失败回执。重启与覆盖缺口推进失效代次，旧proof不可复用；loose兼容根上旧写者追加更低代次journal时，restore取checkpoint已签发最高代次并保守失效（CURRENT_STATE_EPOCH_REGRESSED）。明确证据引用、链接/大小写、忽略规则、普通目录和Git隔离保留。Windows无更新fetch产生的普通Git目录change通知不再使proof失效；真实Git状态文件、重命名及未知覆盖仍保守失效。失败回执记录有界的最近失效通知。"
+        description "FreshnessManager即时保守标pending，普通后台通知、合并增量观测不创建业务快照或Journal。按需租约、分类与路径批次有界，未知覆盖/过量路径标整工作区待核验，空闲释放监听，不周期全扫。显式status执行完整双遍原字节/策略/模型检查并替换SQLite当前态；显式verify保留严格CAS、字节回退、局部scopeStatus、原失败回执。重启与覆盖缺口推进失效代次，旧proof不可复用；loose兼容根上旧写者追加更低代次journal时，restore取checkpoint已签发最高代次并保守失效（CURRENT_STATE_EPOCH_REGRESSED）。明确证据引用、链接/大小写、忽略规则、普通目录和Git隔离保留。Windows无更新fetch产生的普通Git目录change通知不再使proof失效；真实Git状态文件、重命名及未知覆盖仍保守失效。深层匹配遍历祖先并检查忽略规则。过期证明提前失败，扫描中失效可中断，状态刷新共享三次尝试预算。"
         metadata {
           harness_id "c6250000-0000-4000-8000-00000000000a"
           brief "原生通知只失效当前态，按需租约和显式严格源码/模型核验。"
           source "fact"
           status "verified"
-          evidence "d6250000-0000-4000-8000-00000000000b d6250000-0000-4000-8000-00000000000c e94d7f43-9e04-4d1d-872f-b8125998f02e bf342397-819c-4a86-8c9c-1b9686af9b17 b8983113-8884-4915-a339-4106142e7407 9a02944d-cbb2-46da-b77f-9c0182486781 ff040559-643c-4bfd-8584-d507e92d0bdf f11ba75e-586a-4e73-916f-a588e214dc8a 9a41ca91-cf24-42ec-8d0c-a9a9af21cf73"
-          version "15"
+          evidence "bce010ec-4193-4e1a-b93d-cb29301e6f29 aa0d3470-03c1-42db-b6b2-469084f80d84 7bc4dfea-dd58-4099-8c85-91c2c3ee551d d6250000-0000-4000-8000-00000000000b d6250000-0000-4000-8000-00000000000c e94d7f43-9e04-4d1d-872f-b8125998f02e bf342397-819c-4a86-8c9c-1b9686af9b17 b8983113-8884-4915-a339-4106142e7407 9a02944d-cbb2-46da-b77f-9c0182486781 ff040559-643c-4bfd-8584-d507e92d0bdf f11ba75e-586a-4e73-916f-a588e214dc8a 9a41ca91-cf24-42ec-8d0c-a9a9af21cf73"
+          version "16"
         }
       }
       observation = component "只读观测 · observation.ts" {

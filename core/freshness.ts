@@ -3,7 +3,7 @@ import { lstat } from 'node:fs/promises';
 import { execFile as callbackExecFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { Archive, type ArchiveReference } from './archive.js';
 import type { CurrentStateStore } from './current-state.js';
@@ -14,8 +14,8 @@ import { canonicalJson, digest } from './json.js';
 import { loadModel } from './model.js';
 import { readConfig } from './workspace.js';
 import { resolveInside, safeRelative } from './paths.js';
-import { isErrno } from './io.js';
-import { scanSource, observeSourcePaths, changedSourcePaths, isSourcePathIncluded, isDirectoryPathIgnored, type SourceObservation, type SourceScan, type SourceManifest, type SourcePolicy, type IgnoreRules, type IgnoreRuleFile } from './source.js';
+import { isErrno, mapBounded } from './io.js';
+import { scanSource, ScanInterrupted, mayContainSource, observeSourcePaths, changedSourcePaths, isSourcePathIncluded, isDirectoryPathIgnored, type SourceObservation, type SourceScan, type SourceManifest, type SourcePolicy, type IgnoreRules, type IgnoreRuleFile } from './source.js';
 import type { Diagnostic, ModelSnapshot, SourceVersion, Target, WorktreeRecord } from './types.js';
 
 const execFile = promisify(callbackExecFile);
@@ -113,7 +113,7 @@ export class FreshnessManager {
   private watchHealthy = false;
   private watchDiagnostic?: Diagnostic;
   private readonly background: NonNullable<Options['background']>;
-  private readonly counters = { nativeEvents: 0, sourceEvents: 0, coverageGaps: 0, classifiedPaths: 0, incrementalBatches: 0, completeCaptures: 0, checkpointWrites: 0 };
+  private readonly counters = { nativeEvents: 0, sourceEvents: 0, coverageGaps: 0, classifiedPaths: 0, incrementalBatches: 0, completeCaptures: 0, checkpointWrites: 0, interruptedCaptures: 0, staleProofs: 0, captureRetries: 0, sourceMs: 0, modelMs: 0, applyMs: 0, proofCommitMs: 0 };
 
   constructor(options: Options) {
     this.worktree = options.worktree; this.archive = options.archive; this.serial = options.serial;
@@ -249,12 +249,12 @@ export class FreshnessManager {
   private async rememberModel(model: ModelSnapshot): Promise<void> {
     const referenced = new Set(model.entities.flatMap(entity => entity.evidenceIds));
     const local = sorted(model.evidence.flatMap(evidence => referenced.has(evidence.id) && 'path' in evidence.location ? [evidence.location.path] : []));
-    const locations = await Promise.all(local.map(async relative => {
+    const locations = await mapBounded(local, 8, async relative => {
       let target: string | undefined;
       try { target = await this.resolvedRelative(relative); }
       catch { target = this.referenceTargets.get(relative); } // Retain the last safe target while a link is missing or unreadable.
       return { relative, target };
-    }));
+    });
     const paths = new Map<string, Set<string>>(), targets = new Map<string, string>();
     const add = (location: string, relative: string) => {
       const parts = location.split('/');
@@ -455,8 +455,11 @@ export class FreshnessManager {
       return;
     }
     if (referenced) return;
-    if (relative.split('/').at(-1) === '.gitignore' && (!relative.includes('/') || !this.lastScan?.policy || isSourcePathIncluded(relative.slice(0, relative.lastIndexOf('/')), this.lastScan.policy)) && !this.lastScan?.ignoredDirectoryPrefixes?.some(ignored => prefix(ignored, relative))) { this.fullRequired = true; this.markSource([relative]); return; }
-    if (this.lastScan?.policy && !isSourcePathIncluded(relative, this.lastScan.policy)) return;
+    if (relative.split('/').at(-1) === '.gitignore' && (!relative.includes('/') || !this.lastScan?.policy || mayContainSource(relative.slice(0, relative.lastIndexOf('/')), this.lastScan.policy)) && !this.lastScan?.ignoredDirectoryPrefixes?.some(ignored => prefix(ignored, relative))) { this.fullRequired = true; this.markSource([relative]); return; }
+    if (this.lastScan?.policy && !isSourcePathIncluded(relative, this.lastScan.policy)) {
+      if (event !== 'change' && mayContainSource(relative, this.lastScan.policy)) this.gap(relative);
+      return;
+    }
     if (this.hasManifestPath(relative)) { this.markSource([relative]); return; }
     // Keep native Git's last observed directory classification after deletion;
     // checking a missing `build` as a file loses a `build/` ignore rule.
@@ -627,17 +630,34 @@ export class FreshnessManager {
     });
   }
 
-  private async capture(skillsRoot: string): Promise<Capture> {
+  private async capture(skillsRoot: string, purpose: 'status' | 'proof' = 'status'): Promise<Capture | null> {
     this.counters.completeCaptures++;
     const epoch = this.state.sourceEpoch;
     const generation = this.changeGeneration;
     let source: SourceScan;
-    try { source = await scanSource(this.worktree, await readConfig(this.worktree.root), skillsRoot); }
-    catch (error) {
+    const started = performance.now();
+    // A first walk can itself elicit delayed directory notifications on Windows.
+    // Let it finish discovery so retries do not keep stopping at the next unseen directory.
+    const interruptible = purpose === 'proof' || !!this.lastScan;
+    const check = () => { if (interruptible && generation !== this.changeGeneration) throw new ScanInterrupted(); };
+    try {
+      // Managed scans share the outer budget. A proof never retries under a new binding.
+      source = await scanSource(this.worktree, await readConfig(this.worktree.root), skillsRoot, {
+        check, onRace: () => { throw new ScanInterrupted(); },
+      });
+      check();
+    } catch (error) {
+      if (error instanceof ScanInterrupted) {
+        if (generation === this.changeGeneration) this.gap();
+        this.counters.interruptedCaptures++;
+        this.state.scanPending = true;
+        return null;
+      }
       const permission = permissionError(error);
       if (permission) { this.state.state = 'unknown'; this.state.scanPending = true; throw permission; }
       source = { sourceVersion: { head: null, treeHash: null, status: 'unknown' }, sourceScanRevision: null, manifest: null, policy: null, diagnostics: [{ code: 'SOURCE_CONFIG_UNAVAILABLE', severity: 'error', message: 'Current source configuration is unavailable.' }], ignoreRules: null, ignoreRuleFiles: [] };
-    }
+    } finally { this.counters.sourceMs += performance.now() - started; }
+    const modelStart = performance.now();
     let model: ModelSnapshot | null = null;
     let modelDiagnostics: Diagnostic[] = [];
     let attemptedModelRevision: string | null = null;
@@ -651,6 +671,7 @@ export class FreshnessManager {
       }
       if (!modelDiagnostics.length) modelDiagnostics = [{ code: 'MODEL_INVALID', severity: 'error', message: 'The current model could not be parsed and validated.' }];
     }
+    this.counters.modelMs += performance.now() - modelStart;
     return { source, model, modelDiagnostics, attemptedModelRevision, epoch, generation };
   }
 
@@ -663,10 +684,10 @@ export class FreshnessManager {
     if (!outside.length) return;
     const candidates = new Set(outside);
     const retained = new Set<string>();
-    for (const relative of outside) {
+    await mapBounded(outside, 8, async relative => {
       try { await lstat(path.join(this.worktree.root, ...relative.split('/'))); }
       catch { retained.add(relative); } // absent or unreadable: keep it for review
-    }
+    });
     this.state.pendingPaths = sorted(this.state.pendingPaths.filter(pending => !candidates.has(pending) || retained.has(pending)));
   }
 
@@ -677,6 +698,7 @@ export class FreshnessManager {
   }
 
   private async apply(captured: Capture): Promise<void> {
+    const started = performance.now();
     this.materializePending();
     const next = captured.source;
     const previous = this.lastScan;
@@ -744,6 +766,7 @@ export class FreshnessManager {
         if (validSource && this.state.state !== 'failed') this.state.state = 'pending';
       }
     }
+    this.counters.applyMs += performance.now() - started;
   }
 
   status(skillsRoot: string): Promise<FreshnessState> {
@@ -762,37 +785,51 @@ export class FreshnessManager {
     if (this.archive.status !== 'ready') throw new HarnessError('ARCHIVE_CORRUPT', 'Synchronization cannot refresh until archive recovery completes.', { diagnostics: this.archive.diagnostics });
     if (!await this.sourceRootAvailable()) return this.currentState();
     this.activate(skillsRoot);
-    let captured = await this.capture(skillsRoot);
-    return this.serial(async () => {
-      // A read may safely acquire a newer binding; an existing semantic proof
-      // may not. Each retry repeats the complete scan, never just its epoch.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        await Promise.allSettled([...this.classifiers.values()]);
-        if (captured.generation !== this.changeGeneration && attempt < 2) {
-          captured = await this.capture(skillsRoot);
-          continue;
+    // Wait and scan outside the commit queue. Only apply a capture that still owns
+    // the observed generation. A burst gets at most three complete attempts.
+    for (let attempt = 0; ; attempt++) {
+      if (attempt) {
+        this.counters.captureRetries++;
+        for (let window = 0; window < 4; window++) {
+          const generation = this.changeGeneration;
+          await delay(50);
+          if (generation === this.changeGeneration) break;
         }
-        await this.apply(captured);
+      }
+      const captured = await this.capture(skillsRoot);
+      const result = await this.serial(async () => {
         await Promise.allSettled([...this.classifiers.values()]);
-        if (captured.generation !== this.changeGeneration) this.state.scanPending = true;
-        if (!this.state.scanPending || attempt === 2) break;
-        captured = await this.capture(skillsRoot);
-      }
-      if (!this.state.scanPending && this.state.sourceVersion.status !== 'unknown') {
-        this.fullRequired = false; this.dirtyPaths.clear();
-        delete this.state.sourceObservation;
-      }
-      if (this.state.scanPending && this.state.sourceVersion.status !== 'unknown') {
-        this.state.diagnostics.push({ code: 'SOURCE_CHANGING', severity: 'warning', message: 'Files are still changing during synchronization checks. Changes are preserved as pending; wait for current edits or builds to finish, then refresh sync status before reviewing and submitting a new declaration.' });
-      }
-      // The returned epoch must be a durable binding, not a newer epoch from
-      // a notification arriving while the checkpoint is being committed.
-      const issued = this.facts() !== this.lastPersistedFacts
-        ? (await this.persist('reconciliation')).receipt as FreshnessState
-        : this.currentState();
-      if (this.facts(issued) !== this.facts()) return { ...issued, state: 'pending', scanPending: true };
-      return issued;
-    });
+        if (captured && captured.generation === this.changeGeneration) {
+          await this.apply(captured);
+          await Promise.allSettled([...this.classifiers.values()]);
+        }
+        if (!captured || captured.generation !== this.changeGeneration) {
+          if (attempt < 2) return null;
+          this.state.scanPending = true;
+          this.state.state = 'pending';
+        }
+        return this.issueStatus();
+      });
+      if (result) return result;
+    }
+  }
+
+  private async issueStatus(): Promise<FreshnessState> {
+    if (!this.state.scanPending && this.state.sourceVersion.status !== 'unknown') {
+      this.fullRequired = false; this.dirtyPaths.clear();
+      delete this.state.sourceObservation;
+    }
+    this.state.diagnostics = this.state.diagnostics.filter(item => item.code !== 'SOURCE_CHANGING');
+    if (this.state.scanPending) {
+      this.state.diagnostics.push({ code: 'SOURCE_CHANGING', severity: 'warning', message: 'Files are still changing during synchronization checks. Changes are preserved as pending; wait for current edits or builds to finish, then refresh sync status before reviewing and submitting a new declaration.' });
+    }
+    // The returned epoch must be a durable binding, not a newer epoch from
+    // a notification arriving while the checkpoint is being committed.
+    const issued = this.facts() !== this.lastPersistedFacts
+      ? (await this.persist('reconciliation')).receipt as FreshnessState
+      : this.currentState();
+    if (this.facts(issued) !== this.facts()) return { ...issued, state: 'pending', scanPending: true };
+    return issued;
   }
 
   private outcome(receipt: VerifyReceipt, replayed: boolean, seq: number): VerificationResult {
@@ -836,48 +873,51 @@ export class FreshnessManager {
     if (replay) return this.outcome(replay.receipt, true, replay.seq);
     if (this.closed) throw new HarnessError('BUSY', 'The synchronization manager is stopping.');
     this.activate(skillsRoot);
-    this.state.state = 'verifying';
     return this.serial(async () => {
       const repeated = await this.archive.replay<VerifyReceipt>(scope, proof.requestId, proof);
       if (repeated) return this.outcome(repeated.receipt, true, repeated.seq);
-      // One complete capture inside the commit queue. The proof binding, the capture epoch and the
-      // capture generation reject everything that changed since the reviewed status, including
-      // changes the watcher missed, because the capture itself re-reads every byte.
-      const current = await this.capture(skillsRoot);
+      this.state.state = 'verifying';
+      const epoch = this.state.sourceEpoch, generation = this.changeGeneration;
+      const stale = proof.sourceEpoch !== epoch;
+      if (stale) this.counters.staleProofs++;
+      const current = stale ? null : await this.capture(skillsRoot, 'proof');
       await Promise.allSettled([...this.classifiers.values()]);
-      await this.apply(current);
+      if (current) await this.apply(current);
+      const version = current?.source.sourceVersion ?? this.state.sourceVersion;
+      const revision = current ? current.model?.revision ?? null : this.state.modelRevision;
       let error: VerifyReceipt['error'] = null;
       const race = (): NonNullable<VerifyReceipt['error']> => {
         const comparisons = [
           ['sourceEpoch', proof.sourceEpoch, this.state.sourceEpoch],
-          ['captureEpoch', proof.sourceEpoch, current.epoch],
-          ['sourceVersion', proof.expectedSourceVersion, current.source.sourceVersion],
-          ['modelRevision', proof.expectedModelRevision, current.model?.revision ?? null],
-          ['captureGeneration', current.generation, this.changeGeneration],
+          ['captureEpoch', proof.sourceEpoch, epoch],
+          ['sourceVersion', proof.expectedSourceVersion, version],
+          ['modelRevision', proof.expectedModelRevision, revision],
+          ['captureGeneration', generation, this.changeGeneration],
         ] as const;
-        const cause = !same(proof.expectedSourceVersion, current.source.sourceVersion) ? 'source-version-changed'
-          : proof.expectedModelRevision !== current.model?.revision ? 'model-changed' : 'observation-changed';
+        const cause = !same(proof.expectedSourceVersion, version) ? 'source-version-changed'
+          : proof.expectedModelRevision !== revision ? 'model-changed' : 'observation-changed';
         const changed = cause === 'source-version-changed' ? 'Files or the Git revision changed'
           : cause === 'model-changed' ? 'The project model or its evidence changed' : 'A new file or Git notification arrived';
-        const recentInvalidations = this.recentInvalidations.filter(item => item.sourceEpoch > proof.sourceEpoch || item.generation > current.generation);
+        const recentInvalidations = this.recentInvalidations.filter(item => item.sourceEpoch > proof.sourceEpoch || item.generation > generation);
         return { code: 'SYNC_RACE', message: `${changed} after review. Synchronization is still pending. Refresh the current state, review the declared scope, then submit a new declaration.`, details: {
           conflicts: comparisons.filter(([, expected, actual]) => !same(expected, actual)).map(([field, expected, actual]) => ({ field, expected, actual })),
           recovery: {
             nextAction: 'refresh-review-and-submit-new-proof', statusCommand: ['harnessl3', 'sync', 'status', '--json'], reuseRequestId: false,
             cause, reviewRequired: true, reviewScope: structuredClone(proof.scope),
             path: recentInvalidations.at(-1)?.path ?? null, recentInvalidations,
-            current: { sourceEpoch: this.state.sourceEpoch, sourceVersion: structuredClone(current.source.sourceVersion), modelRevision: current.model?.revision ?? null, sourceScanRevision: current.source.sourceScanRevision },
+            current: { sourceEpoch: this.state.sourceEpoch, sourceVersion: structuredClone(version), modelRevision: revision, sourceScanRevision: this.state.sourceScanRevision },
           },
         } };
       };
       let scopeValid = false;
-      const evidenceProblems = current.model ? referencedEvidenceProblems(current.model) : [];
+      const evidenceProblems = current?.model ? referencedEvidenceProblems(current.model) : [];
       const scopedEntities = new Set(proof.scope.entities);
-      const scopedEvidence = new Set(current.model?.entities.filter(entity => scopedEntities.has(entity.id)).flatMap(entity => entity.evidenceIds));
+      const scopedEvidence = new Set(current?.model?.entities.filter(entity => scopedEntities.has(entity.id)).flatMap(entity => entity.evidenceIds));
       let pathInScope = this.pathScope(proof.scope.paths);
       const problemsInScope = () => evidenceProblems.filter(item => (item.file && pathInScope(item.file)) || scopedEvidence.has(item.evidenceId!));
       let scopedEvidenceProblems = problemsInScope();
-      if (!current.model) error = { code: 'MODEL_INVALID', message: 'The current model is invalid; no successful verification was recorded.' };
+      if (!current) error = race();
+      else if (!current.model) error = { code: 'MODEL_INVALID', message: 'The current model is invalid; no successful verification was recorded.' };
       else if (current.source.sourceVersion.status === 'unknown' || !current.source.sourceScanRevision || this.state.sourceEpoch >= Number.MAX_SAFE_INTEGER) error = { code: 'SYNC_UNRESOLVED', message: 'The current source scope or invalidation epoch is unknown.' };
       else if (proof.sourceEpoch !== this.state.sourceEpoch || proof.sourceEpoch !== current.epoch || this.changeGeneration !== current.generation || !same(proof.expectedSourceVersion, current.source.sourceVersion) || proof.expectedModelRevision !== current.model.revision) {
         error = race();
@@ -900,13 +940,15 @@ export class FreshnessManager {
       } else this.state.state = error!.code === 'SYNC_RACE' ? 'pending' : 'failed';
       const receipt: VerifyReceipt = {
         result: { ...this.currentState(), declaration: proof, scopeStatus: successful ? 'passed' : 'failed', automaticChecks: [
-          { name: 'current-model', status: current.model ? 'passed' : 'failed', scope: ['.harness/model', '.harness/evidence.json', '.harness/aliases.json'] },
-          { name: 'source-model-epoch-cas', status: !current.model || error?.code === 'SYNC_RACE' || current.source.sourceVersion.status === 'unknown' ? 'failed' : 'passed', scope: [...proof.scope.paths] },
+          { name: 'current-model', status: current?.model ? 'passed' : 'failed', scope: ['.harness/model', '.harness/evidence.json', '.harness/aliases.json'] },
+          { name: 'source-model-epoch-cas', status: !current?.model || error?.code === 'SYNC_RACE' || current.source.sourceVersion.status === 'unknown' ? 'failed' : 'passed', scope: [...proof.scope.paths] },
           { name: 'declared-scope', status: scopeValid ? 'passed' : 'failed', scope: [...proof.scope.paths, ...proof.scope.entities] },
-          { name: 'referenced-evidence', status: current.model && !scopedEvidenceProblems.length ? 'passed' : 'failed', scope: [...proof.scope.paths, ...proof.scope.entities] },
+          { name: 'referenced-evidence', status: current?.model && !scopedEvidenceProblems.length ? 'passed' : 'failed', scope: [...proof.scope.paths, ...proof.scope.entities] },
         ] }, error,
       };
+      const commitStarted = performance.now();
       const committed = await this.persist('verification', proof, receipt);
+      this.counters.proofCommitMs += performance.now() - commitStarted;
       return this.outcome(committed.receipt as VerifyReceipt, false, committed.seq);
     });
   }
