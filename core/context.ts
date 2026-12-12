@@ -29,7 +29,7 @@ interface TaskPayload { kind: 'task'; task: TaskRecord | TaskDelta; operation?: 
 interface Options {
   worktree: WorktreeRecord; archive: Archive; index: SearchIndex
   source: (skillsRoot: string) => Promise<SourceState>
-  now?: () => Date; onCommit?: (seq: number) => void; syncStatus?: () => unknown | Promise<unknown>; beforeLive?: (skillsRoot: string) => Promise<PreparedSource>
+  now?: () => Date; onCommit?: (seq: number) => void; syncStatus?: () => unknown | Promise<unknown>; beforeLive?: (skillsRoot: string) => Promise<PreparedSource | undefined>
   externalDocuments?: () => IndexDocument[]
   browse?: boolean
   browseTaskId?: string

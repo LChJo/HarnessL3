@@ -31,6 +31,7 @@ export function commandResult(operation: string, result: unknown) { return { kin
 interface WorktreeResources { worktree: WorktreeRecord; archive: Archive; index: SearchIndex; tasks: TaskService; observation: ObservationManager; freshness: FreshnessManager; migration: MigrationService }
 interface BrowseResources { worktree: WorktreeRecord; archive: Archive; tasks: TaskService; observation: ObservationManager; migration: MigrationService }
 export interface RecoveryStatus { state: 'not-started' | 'recovering' | 'complete' | 'degraded' | 'stopping'; totalWorktrees: number; completedWorktrees: number; failures: number; scope?: 'observation-subscriptions' }
+const hashPattern = /^[a-f0-9]{64}$/
 const archivedOperations = new Set(['task show', 'history show', 'task handoff', 'task list', 'history list', 'task read'])
 const taskOperations = new Set([...archivedOperations, 'task start', 'task prompt', 'task select', 'task close', 'context query'])
 export class Runtime extends EventEmitter {
@@ -215,6 +216,9 @@ export class Runtime extends EventEmitter {
         if (state.scanPending) throw new HarnessError('SOURCE_CHANGED', 'Source capture is still pending.', { diagnostics: state.diagnostics }, true)
         const model = freshness.currentModel()
         if (state.modelState !== 'valid' || !model || model.revision !== state.modelRevision) throw new HarnessError('MODEL_INVALID', 'A current valid model is required.', { diagnostics: state.diagnostics })
+        // Only a complete observed fingerprint may stand in for the authoritative scan.
+        // An incomplete state falls back so the failure keeps the real scan diagnostics.
+        if (state.sourceVersion?.status === 'unknown' || !hashPattern.test(state.sourceScanRevision ?? '') || !hashPattern.test(state.sourceVersion?.treeHash ?? '')) return undefined
         return { model, source: { sourceVersion: state.sourceVersion, sourceScanRevision: state.sourceScanRevision } }
       },
       syncStatus: () => freshness.currentState(),
