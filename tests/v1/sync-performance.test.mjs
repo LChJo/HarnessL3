@@ -51,6 +51,25 @@ for (const git of [true, false]) test('TC07 deep untracked includes respect ance
   assert.ok(manager.currentState().sourceEpoch > state.sourceEpoch)
 })
 
+test('TC07 a cold notification finishes discovery but retries before opening source files', async t => {
+  const { manager, seed } = await fixture(t)
+  const original = manager.capture.bind(manager)
+  let interrupted = false
+  manager.capture = (...args) => {
+    const pending = original(...args)
+    if (!interrupted) {
+      interrupted = true
+      manager.watchEvent('.git/HEAD', 'change')
+    }
+    return pending
+  }
+  const state = await manager.status(seed)
+  assert.equal(state.scanPending, false)
+  assert.equal(manager.metrics().fileReads, 6)
+  assert.ok(manager.metrics().coldDiscoveryRetries >= 1)
+  assert.ok(manager.metrics().completeCaptures <= 3)
+})
+
 function declaration(state) {
   return {
     schemaVersion: 1, requestId: randomUUID(), phaseId: randomUUID(), target: state.target, sourceEpoch: state.sourceEpoch,
@@ -139,6 +158,7 @@ test('TC08 stale and interrupted checks preserve pending and replay without a ne
   const state = await manager.status(seed)
   assert.equal(state.scanPending, false, JSON.stringify([state.diagnostics, manager.recentInvalidations]))
   const proof = declaration(state)
+  const interruptedBeforeProof = manager.metrics().interruptedCaptures
   const original = manager.capture.bind(manager)
   manager.capture = (...args) => {
     const pending = original(...args)
@@ -146,7 +166,7 @@ test('TC08 stale and interrupted checks preserve pending and replay without a ne
     return pending
   }
   await assert.rejects(manager.verify(proof, seed), { code: 'SYNC_RACE' })
-  assert.equal(manager.metrics().interruptedCaptures, 1)
+  assert.equal(manager.metrics().interruptedCaptures - interruptedBeforeProof, 1)
   const count = manager.metrics().completeCaptures
   const stale = { ...proof, requestId: randomUUID() }
   for (const replayed of [false, true]) await assert.rejects(manager.verify(stale, seed), error => {

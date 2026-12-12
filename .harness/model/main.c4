@@ -40,14 +40,14 @@ model {
       }
     }
     service = component "本机服务 · service/" {
-      description "本机认证HTTP常驻单实例；正常停机排空 accepted requests，不强杀、不并起。新空数据根在独占服务锁内创建packed格式及v2机器registry，现有v1不隐式转换，未发布迁移拒绝启动。认证RPC使用调用端真实等待预算，不另设固定响应头期限；只读全档案审计断开可取消，业务写入仍保留原回执语义。Web鉴权、24小时链接与端口持久化保持。当前态独立临时SSE不制造业务游标。 嵌入授权只接受区别于服务自身的精确IPv4回环HTTP来源，仅对该来源放宽frame-ancestors，随签发链接到期，活动授权上限128个。"
+      description "本机认证HTTP常驻单实例；正常停机排空 accepted requests，不强杀、不并起。新空数据根在独占服务锁内创建packed格式及v2机器registry，现有v1不隐式转换，未发布迁移拒绝启动。认证RPC使用调用端真实等待预算，不另设固定响应头期限；只读全档案审计断开可取消，业务写入仍保留原回执语义。Web鉴权、24小时链接与端口持久化保持。当前态独立临时SSE不制造业务游标。 嵌入授权只接受区别于服务自身的精确IPv4回环HTTP来源，仅对该来源放宽frame-ancestors，随签发链接到期，活动授权上限128个。Windows自动启动时仅为未指定线程池大小的新服务设置8个I/O线程。"
       metadata {
         harness_id "c6250000-0000-4000-8000-000000000002"
         brief "本机单实例服务、版本化数据根初始化、RPC及Web读写隔离。"
         source "fact"
         status "verified"
-        evidence "d6250000-0000-4000-8000-000000000003 d6250000-0000-4000-8000-000000000016 0e67a30f-f14f-43b0-9fe7-9a7ab414c9d5 4eeb09b0-6fc6-4ef1-b5bd-6dcec624f049"
-        version "12"
+        evidence "d6250000-0000-4000-8000-000000000003 d6250000-0000-4000-8000-000000000016 0e67a30f-f14f-43b0-9fe7-9a7ab414c9d5 4eeb09b0-6fc6-4ef1-b5bd-6dcec624f049 f3392c10-b6b2-4bfb-aa3a-e7860e44c55a"
+        version "13"
       }
       webAccess = component "本机网页授权 · web-access.ts" {
         description "按用户数据根持久保存签名密钥和首选回环端口。CLI优先签发22字符短码；web-links.sqlite保存按密钥和回环地址绑定的摘要、目标和绝对期限，按期清理，兼容原签名长链接。Cookie独立签名并使用原期限，浏览器已有较晚的有效授权时复用。正常重启保留地址与授权，目标篡改与跨实例根验证失败。"
@@ -215,14 +215,14 @@ model {
         }
       }
       source = component "源码与同步 · source/freshness" {
-        description "FreshnessManager即时保守标pending，普通后台通知、合并增量观测不创建业务快照或Journal。按需租约、分类与路径批次有界，未知覆盖/过量路径标整工作区待核验，空闲释放监听，不周期全扫。显式status执行完整双遍原字节/策略/模型检查并替换SQLite当前态；显式verify保留严格CAS、字节回退、局部scopeStatus、原失败回执。重启与覆盖缺口推进失效代次，旧proof不可复用；loose兼容根上旧写者追加更低代次journal时，restore取checkpoint已签发最高代次并保守失效（CURRENT_STATE_EPOCH_REGRESSED）。明确证据引用、链接/大小写、忽略规则、普通目录和Git隔离保留。Windows无更新fetch产生的普通Git目录change通知不再使proof失效；真实Git状态文件、重命名及未知覆盖仍保守失效。深层匹配遍历祖先并检查忽略规则。过期证明提前失败，扫描中失效可中断，状态刷新共享三次尝试预算。每个工作区只准备一份声明，第一遍读取在共享提交队列外进行，队列内重新枚举、重读原字节并核验模型和版本。分项计时覆盖枚举、文件操作、两遍读取和队列等待及占用。"
+        description "FreshnessManager即时保守标pending，普通后台通知、合并增量观测不创建业务快照或Journal。按需租约、分类与路径批次有界，未知覆盖/过量路径标整工作区待核验，空闲释放监听，不周期全扫。显式status执行完整双遍原字节/策略/模型检查并替换SQLite当前态；显式verify保留严格CAS、字节回退、局部scopeStatus、原失败回执。重启与覆盖缺口推进失效代次，旧proof不可复用；loose兼容根上旧写者追加更低代次journal时，restore取checkpoint已签发最高代次并保守失效（CURRENT_STATE_EPOCH_REGRESSED）。明确证据引用、链接/大小写、忽略规则、普通目录和Git隔离保留。Windows无更新fetch产生的普通Git目录change通知不再使proof失效；真实Git状态文件、重命名及未知覆盖仍保守失效。深层匹配遍历祖先并检查忽略规则。过期证明提前失败，扫描中失效可中断，状态刷新共享三次尝试预算。每个工作区只准备一份声明，第一遍读取在共享提交队列外进行，队列内重新枚举、重读原字节并核验模型和版本。每遍独立复用Git忽略分类进程，按安全前缀筛选候选，冷枚举结束后优先检查失效。小文件按句柄大小读满，Windows大工作区在共享并发上限内调度。分项计时覆盖Git查询、枚举、文件操作、两遍读取和队列等待及占用。"
         metadata {
           harness_id "c6250000-0000-4000-8000-00000000000a"
           brief "原生通知只失效当前态，按需租约和显式严格源码/模型核验。"
           source "fact"
           status "verified"
           evidence "e5ec6e47-a7c2-4396-a889-76fa73e63d18 bce010ec-4193-4e1a-b93d-cb29301e6f29 aa0d3470-03c1-42db-b6b2-469084f80d84 7bc4dfea-dd58-4099-8c85-91c2c3ee551d d6250000-0000-4000-8000-00000000000b d6250000-0000-4000-8000-00000000000c e94d7f43-9e04-4d1d-872f-b8125998f02e bf342397-819c-4a86-8c9c-1b9686af9b17 b8983113-8884-4915-a339-4106142e7407 9a02944d-cbb2-46da-b77f-9c0182486781 ff040559-643c-4bfd-8584-d507e92d0bdf f11ba75e-586a-4e73-916f-a588e214dc8a 9a41ca91-cf24-42ec-8d0c-a9a9af21cf73"
-          version "17"
+          version "18"
         }
       }
       observation = component "只读观测 · observation.ts" {

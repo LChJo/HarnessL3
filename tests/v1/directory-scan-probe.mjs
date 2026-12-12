@@ -10,12 +10,12 @@ fs.open = async (file, ...args) => {
   if (mode === 'unreadable' && path.basename(file) === 'changing.txt') throw Object.assign(new Error('Denied fixture'), { code: 'EACCES', path: String(file), syscall: 'open' })
   const handle = await originalOpen(file, ...args)
   if (mode === 'bytes' && path.basename(file) === 'changing.txt') {
-    const read = handle.readFile.bind(handle)
-    handle.readFile = async (...options) => { const bytes = await read(...options); await fs.writeFile(file, ++count % 2 ? 'B' : 'A'); return bytes }
+    const read = handle.read.bind(handle)
+    handle.read = async (...options) => { const bytes = await read(...options); await fs.writeFile(file, ++count % 2 ? 'B' : 'A'); return bytes }
   }
   if (mode === 'late-rule' && path.basename(file) === 'changing.txt') {
-    const read = handle.readFile.bind(handle)
-    handle.readFile = async (...options) => { const bytes = await read(...options); if (++count % 2 === 0) await fs.writeFile(path.join(input.worktree.root, '.gitignore'), '# Late rule ' + count); return bytes }
+    const read = handle.read.bind(handle)
+    handle.read = async (...options) => { const bytes = await read(...options); if (++count % 2 === 0) await fs.writeFile(path.join(input.worktree.root, '.gitignore'), '# Late rule ' + count); return bytes }
   }
   return handle
 }

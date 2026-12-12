@@ -116,6 +116,8 @@ export class FreshnessManager {
   private watchDiagnostic?: Diagnostic;
   private readonly background: NonNullable<Options['background']>;
   private readonly counters = {
+    gitProcesses: 0, gitOutputBytes: 0, gitActiveMs: 0, gitCommandMs: {} as Record<string, number>,
+    fileStatMs: 0, fileCloseMs: 0, ioWaitMs: 0, coldDiscoveryRetries: 0,
     proofQueueWaitMs: 0, proofQueueHeldMs: 0,
     enumerationMs: 0, firstPassMs: 0, secondPassMs: 0,
     fileOpenMs: 0, fileReadMs: 0, fileHashMs: 0, fileReads: 0, bytesRead: 0,
@@ -140,7 +142,7 @@ export class FreshnessManager {
   ready(): Promise<void> { return this.loading ??= this.restore(); }
   currentState(): FreshnessState { this.materializePending(); return structuredClone(this.state); }
   currentModel(): ModelSnapshot | null { return structuredClone(this.observedModel); }
-  metrics() { this.syncPendingSet(); return { ...this.counters, activeLease: !!this.activeSkillsRoot && !!this.timer, watcher: !!this.watcher, pendingWorkspace: this.state.pendingWorkspace === true, unattested: this.state.unattested === true, pendingPaths: this.pendingSet.size, dirtyPaths: this.dirtyPaths.size, classifiers: this.classifiers.size, backgroundRunning: !!this.running }; }
+  metrics() { this.syncPendingSet(); return { ...this.counters, gitCommandMs: { ...this.counters.gitCommandMs }, activeLease: !!this.activeSkillsRoot && !!this.timer, watcher: !!this.watcher, pendingWorkspace: this.state.pendingWorkspace === true, unattested: this.state.unattested === true, pendingPaths: this.pendingSet.size, dirtyPaths: this.dirtyPaths.size, classifiers: this.classifiers.size, backgroundRunning: !!this.running }; }
   /** Effective source scope of the last complete capture; null before the first one. */
   scope(): { includePatterns: string[]; excludePatterns: string[] } | null {
     const policy = this.lastScan?.policy?.content;
@@ -645,7 +647,7 @@ export class FreshnessManager {
     const started = performance.now();
     // A first walk can itself elicit delayed directory notifications on Windows.
     // Let it finish discovery so retries do not keep stopping at the next unseen directory.
-    const interruptible = !!beforeVerify || !!this.lastScan;
+    let interruptible = !!beforeVerify || !!this.lastScan;
     const check = () => {
       if ((interruptible && generation !== this.changeGeneration) || (beforeVerify && epoch !== this.state.sourceEpoch)) throw new ScanInterrupted();
     };
@@ -659,6 +661,13 @@ export class FreshnessManager {
           await beforeVerify();
           waiting = performance.now() - queued;
         }),
+        discovered: () => {
+          // Delayed directory notifications have had a chance to arrive. Never spend
+          // two file passes on an already invalid generation, even on the first walk.
+          if (!interruptible && generation !== this.changeGeneration) this.counters.coldDiscoveryRetries++;
+          interruptible = true;
+          check();
+        },
         check, metrics: this.counters, onRace: () => { throw new ScanInterrupted(); },
       });
       check();

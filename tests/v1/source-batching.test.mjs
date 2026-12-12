@@ -47,13 +47,64 @@ test('TC07/17 source queries batch wide Unicode trees with bounded stdin and unc
     expected.push(directory + '/keep.txt')
   }
   const result = await f.probe()
+  assert.equal(result.metrics.fileReads, expected.length * 2)
+  assert.ok(result.metrics.fileStatMs > 0 && result.metrics.fileCloseMs > 0)
   assert.notEqual(result.scan.sourceVersion.status, 'unknown', JSON.stringify(result.scan.diagnostics))
   const entries = result.scan.manifest.content.entries
   assert.deepEqual(entries.map(item => item.path), expected.sort())
   assert.equal(entries.find(item => item.path === tracked[0]).contentHash, sha('tracked 0\n'))
-  assert.ok(result.commands.filter(item => item.command === 'check-ignore').length < 20, 'Do not start one Git ignore process per directory')
+  assert.equal(result.commands.filter(item => item.command === 'check-ignore').length, 2, 'One ignore process per pass')
+  assert.equal(result.commands.filter(item => item.command === 'rev-parse').length, 4)
+  assert.equal(result.metrics.gitProcesses, result.commands.length)
+  assert.ok(result.metrics.gitOutputBytes > 0 && result.metrics.gitActiveMs > 0)
   assert.ok(result.commands.filter(item => item.command === 'check-attr').length <= 6, 'stdin queries should not use small argv chunks')
   assert.ok(result.commands.every(item => item.inputBytes <= 64 * 1024), 'Pending UTF-8 query bytes stay bounded')
+})
+
+test('TC07 literal prefixes prune both Git listings without dropping staged deletions or negation', async t => {
+  const f = await setup(t)
+  await mkdir(path.join(f.root, 'src'))
+  await writeFile(path.join(f.root, 'src/old.ts'), 'removed')
+  await f.git(f.root, 'add', '--', 'src/old.ts')
+  await f.git(f.root, 'commit', '-m', 'fixture')
+  await f.git(f.root, 'rm', '--', 'src/old.ts')
+  await mkdir(path.join(f.root, 'src'), { recursive: true })
+  await writeFile(path.join(f.root, 'src/.gitignore'), '*.ts\n!keep.ts\n!*.literal.ts\n\\!drop.literal.ts\n')
+  await writeFile(path.join(f.root, 'src/!drop.literal.ts'), 'ignored')
+  await writeFile(path.join(f.root, 'src/keep.ts'), 'keep')
+  await writeFile(path.join(f.root, 'src/skip.ts'), 'skip')
+  const configFile = path.join(f.root, '.harness/project.json')
+  const config = JSON.parse(await readFile(configFile, 'utf8'))
+  config.source.includePatterns = ['src/**/*.ts']
+  await writeFile(configFile, JSON.stringify(config))
+  const result = await f.probe('scoped', { config })
+  assert.deepEqual(result.scan.manifest.content.entries.map(item => [item.path, item.entryKind]), [['src/keep.ts', 'file'], ['src/old.ts', 'deleted']])
+  const listing = result.commands.filter(item => ['ls-files', 'ls-tree'].includes(item.command))
+  assert.equal(listing.length, 4)
+  for (const event of listing) assert.deepEqual(event.scope, ['src'])
+})
+
+test('TC07 both passes hash the entire contents at the direct read boundaries', async t => {
+  const f = await setup(t)
+  const sizes = [0, 1, 65535, 65536, 65537]
+  for (const size of sizes) await writeFile(path.join(f.root, 'size-' + size), Buffer.alloc(size, size % 251))
+  const { scan, metrics } = await f.probe()
+  for (const size of sizes) {
+    const entry = scan.manifest.content.entries.find(item => item.path === 'size-' + size)
+    assert.equal(entry.contentHash, sha(Buffer.alloc(size, size % 251)))
+  }
+  assert.equal(metrics.fileReads, (sizes.length + 1) * 2)
+})
+
+test('TC07 short reads fill the file and premature EOF never publishes a partial hash', async t => {
+  const f = await setup(t)
+  const partial = await f.probe('partial-read')
+  assert.ok(partial.mutations > 2)
+  const entry = partial.scan.manifest.content.entries.find(item => item.path === 'README.md')
+  assert.equal(entry.contentHash, sha(await readFile(path.join(f.root, 'README.md'))))
+  const eof = await f.probe('unexpected-eof')
+  assert.equal(eof.scan.sourceVersion.status, 'unknown')
+  assert.equal(eof.scan.diagnostics[0].code, 'SOURCE_SCAN_RACE')
 })
 
 for (const mode of ['write-once', 'write-always']) test('TC07 raw file mutation during capture remains detectable: ' + mode, async t => {
@@ -97,6 +148,14 @@ for (const mode of ['ancestor-link', 'pending-ancestor-link']) test('TC07 direct
   assert.equal(result.scan.diagnostics[0].code, 'SOURCE_ANCESTOR_LINK')
   assert.equal(result.openedTreeFiles, 0)
   assert.equal(result.queriedLinkedDescendant, false)
+})
+
+test('TC07 a mismatched streamed Git response cannot attest to the candidate set', async t => {
+  const f = await setup(t)
+  await writeFile(path.join(f.root, 'untracked.txt'), 'fixture')
+  const { scan } = await f.probe('bad-output')
+  assert.equal(scan.sourceVersion.status, 'unknown')
+  assert.equal(scan.diagnostics[0].code, 'SOURCE_GIT_ERROR')
 })
 
 test('TC07 failed Git stdin returns unknown without crashing the scanner process', async t => {

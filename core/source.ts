@@ -1,4 +1,4 @@
-import { execFile as callbackExecFile } from 'node:child_process';
+import { execFile as callbackExecFile, spawn } from 'node:child_process';
 import { reportProgress } from './progress.js';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, readlink, realpath, stat } from 'node:fs/promises';
@@ -24,6 +24,8 @@ const STATUS_SINGLE_CALL_CANDIDATES = 1000;
 
 /** Phase times are elapsed. File operation times sum overlapping workers and include I/O queueing. */
 export interface ScanMetrics {
+  gitProcesses: number; gitOutputBytes: number; gitActiveMs: number; gitCommandMs: Record<string, number>;
+  fileStatMs: number; fileCloseMs: number; ioWaitMs: number;
   enumerationMs: number; firstPassMs: number; secondPassMs: number;
   fileOpenMs: number; fileReadMs: number; fileHashMs: number; fileReads: number; bytesRead: number;
 }
@@ -144,6 +146,7 @@ export function isSourcePathIncluded(relative: string, input: ExclusionInput, sk
   validatePath(relative);
   const { patterns, includes, prefixes } = settings(input, skillRootExcludePrefixes);
   if (prefixes.some(prefix => relative === prefix || relative.startsWith(prefix + '/'))) return false;
+  if (!patterns.length && includes.length === 1 && includes[0] === '**') return true;
   const ancestors = relative.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/'));
   if (!includes.some(pattern => ancestors.some(ancestor => exclusion(pattern).test(ancestor)))) return false;
   return !patterns.some(pattern => ancestors.some(ancestor => exclusion(pattern).test(ancestor)));
@@ -174,56 +177,183 @@ interface Candidate {
   head?: { mode: string; oid: string }; index?: { mode: string; oid: string };
 }
 interface GitState { head: string | null; candidates: Candidate[]; token: string; dirty: boolean; commonDir: string; directories: string[]; ignoredDirectoryPrefixes: string[] }
-interface GitRun { (...args: string[]): Promise<Buffer>; input(args: string[], input: Buffer): Promise<Buffer> }
+interface GitRun {
+  (...args: string[]): Promise<Buffer>;
+  input(args: string[], input: Buffer): Promise<Buffer>;
+  openIgnore(): ReturnType<typeof openIgnore>;
+}
 
-function gitRunner(root: string): GitRun {
+// Each pass owns one Git process. At most one bounded batch is in flight, so reading
+// and writing can overlap without accumulating unbounded output or crossing a pass.
+function openIgnore(args: string[], environment: NodeJS.ProcessEnv, measure: (name: string) => (bytes: number) => void) {
+  const child = spawn('git', [...args, 'check-ignore', '--no-index', '-z', '--stdin', '-v', '-n'], {
+    env: { ...environment, GIT_FLUSH: '1' }, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  let failure: unknown;
+  const fail = (error: unknown) => {
+    if (failure) return;
+    failure = error;
+    if (child.pid) child.kill();
+  };
+  child.on('error', fail);
+  child.stdin.on('error', fail);
+  child.stdout.on('error', fail);
+  const closed = new Promise<number | null>(resolve => child.once('close', resolve));
+  const output = child.stdout[Symbol.asyncIterator]();
+  const invalid = () => new ScanFailure('SOURCE_GIT_ERROR', 'Git ignore classification ended unexpectedly.');
+  const timeout = () => setTimeout(() => fail(invalid()), 30_000);
+  return {
+    async query(paths: string[]): Promise<Set<string>> {
+      const finish = measure('check-ignore');
+      const timer = timeout();
+      let size = 0;
+      try {
+        if (failure) throw failure;
+        child.stdin.write(paths.join('\0') + '\0');
+        // With -v -n -z every input has exactly four fields, including non-matches.
+        const chunks: Buffer[] = [];
+        let fields = 0;
+        while (fields < 4 * paths.length) {
+          const next = await output.next();
+          if (next.done) throw failure ?? invalid();
+          const chunk: Buffer = next.value;
+          size += chunk.length;
+          if (size > 128 * 1024 * 1024) throw invalid();
+          chunks.push(chunk);
+          for (let i = chunk.indexOf(0); i !== -1; i = chunk.indexOf(0, i + 1)) fields++;
+        }
+        const result = records(Buffer.concat(chunks, size));
+        if (result.length !== 4 * paths.length) throw invalid();
+        const ignored = new Set<string>();
+        for (let i = 0; i < paths.length; i++) {
+          const pattern = result[4 * i + 2]!;
+          if (result[4 * i + 3] !== paths[i]) throw invalid();
+          if (pattern && !pattern.startsWith('!')) ignored.add(paths[i]!);
+        }
+        return ignored;
+      } catch (error) {
+        throw permissionError(error) ?? (error instanceof ScanFailure ? error : invalid());
+      } finally { clearTimeout(timer); finish(size); }
+    },
+    async close(): Promise<void> {
+      const timer = timeout();
+      try {
+        child.stdin.end();
+        if (!(await output.next()).done) fail(invalid());
+        const code = await closed;
+        if (failure || (code !== 0 && code !== 1)) throw permissionError(failure) ?? invalid();
+      } finally { clearTimeout(timer); }
+    },
+    async abort(): Promise<void> {
+      child.kill();
+      child.stdout.resume();
+      await closed;
+    },
+  };
+}
+
+function gitRunner(root: string, metrics?: ScanMetrics): GitRun {
+  const base = ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-C', root];
+  // Count overlapping Git requests only once per scan. A parked stdin reader isn't active work.
+  let active = 0, since = 0;
+  const measure = (name: string) => {
+    const start = performance.now();
+    if (!active++) since = start;
+    return (bytes: number) => {
+      const end = performance.now();
+      active--;
+      if (!metrics) return;
+      metrics.gitOutputBytes += bytes;
+      metrics.gitCommandMs[name] = (metrics.gitCommandMs[name] ?? 0) + end - start;
+      if (!active) metrics.gitActiveMs += end - since;
+    };
+  };
   const environment: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' };
   for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_CEILING_DIRECTORIES', 'GIT_DISCOVERY_ACROSS_FILESYSTEM', 'GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS', 'GIT_ATTR_SOURCE']) delete environment[key];
   const invoke = async (args: string[], input?: Buffer): Promise<Buffer> => {
+    if (metrics) metrics.gitProcesses++;
+    const finish = measure(args[0]!);
+    let output: Buffer | undefined;
     try {
-      const arguments_ = ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-C', root, ...args];
+      const arguments_ = [...base, ...args];
       const options = {
         windowsHide: true, env: environment, encoding: 'buffer', maxBuffer: 128 * 1024 * 1024,
       } as const;
-      if (input === undefined) return (await execFile('git', arguments_, options)).stdout;
-      return await new Promise<Buffer>((resolve, reject) => {
+      output = input === undefined ? (await execFile('git', arguments_, options)).stdout : await new Promise<Buffer>((resolve, reject) => {
         const child = callbackExecFile('git', arguments_, options, (error, stdout) => error ? reject(error) : resolve(stdout));
         child.stdin?.on('error', reject);
         child.stdin?.end(input);
       });
+      return output;
     } catch (error) {
       const permission = permissionError(error);
       if (permission) throw permission;
       if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'number') throw error;
       throw new ScanFailure('SOURCE_GIT_ERROR', 'Git source discovery could not be completed.');
-    }
+    } finally { finish(output?.length ?? 0); }
   };
   const run = ((...args: string[]) => invoke(args)) as GitRun;
   run.input = invoke;
+  run.openIgnore = () => {
+    if (metrics) metrics.gitProcesses++;
+    return openIgnore(base, environment, measure);
+  };
   return run;
 }
 
 const line = (bytes: Buffer): string => decode(bytes, 'SOURCE_CONFIG_ENCODING').replace(/\r?\n$/, '');
 const gitCode = (error: unknown, expected: number): boolean => !!error && typeof error === 'object' && 'code' in error && error.code === expected;
 
+// Use only literal, unambiguous directory prefixes. Git pathspecs are a superset filter;
+// the scanner still applies its own glob rules and checks all traversed ancestors.
+function listingScope(config: ProjectConfig): string[] {
+  const paths = new Set<string>();
+  for (const pattern of config.source.includePatterns ?? []) {
+    const parts = pattern.split('/');
+    const wildcard = parts.findIndex(part => /[*?]/.test(part));
+    const fixed = wildcard < 0 ? pattern : parts.slice(0, wildcard).join('/');
+    if (!fixed || fixed.length > 8000 || !/^[a-zA-Z0-9_./-]+$/.test(fixed)) return [];
+    paths.add(fixed);
+  }
+  const selected = [...paths];
+  return selected.length && argumentChunks(selected).length === 1 ? ['--', ...selected] : [];
+}
+
 async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectConfig, prefixes: string[], check: () => void): Promise<GitState> {
-  const root = await canonicalPath(line(await run('rev-parse', '--show-toplevel')));
-  const commonDir = await canonicalPath(line(await run('rev-parse', '--path-format=absolute', '--git-common-dir')));
+  const [locationBytes, head] = await Promise.all([
+    run('rev-parse', '--show-toplevel', '--path-format=absolute', '--git-common-dir'),
+    run('rev-parse', '--verify', '--quiet', 'HEAD').then(line).catch(error => {
+      if (!gitCode(error, 1)) throw error;
+      return null;
+    }),
+  ]);
+  const locations = line(locationBytes).split(/\r?\n/);
+  // A POSIX root can contain a newline. Resolve ambiguous output with separate queries.
+  const [top, common] = locations.length === 2 ? locations : await Promise.all([
+    run('rev-parse', '--show-toplevel').then(line), run('rev-parse', '--path-format=absolute', '--git-common-dir').then(line),
+  ]);
+  const [root, commonDir] = await Promise.all([canonicalPath(top!), canonicalPath(common!)]);
   if (!samePath(root, worktree.root) || worktree.gitCommonDir === null || !samePath(commonDir, worktree.gitCommonDir) || config.projectId !== (worktree.configProjectId ?? worktree.projectId)) throw new ScanFailure('SOURCE_TARGET_CHANGED', 'The current Git/project identity does not match the registered target.');
-  let head: string | null = null;
-  try { head = line(await run('rev-parse', '--verify', '--quiet', 'HEAD')); } catch (error) { if (!gitCode(error, 1)) throw error; }
   if (head !== null && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) throw new ScanFailure('SOURCE_GIT_OUTPUT', 'Git returned an invalid commit identifier.');
+  const scope = listingScope(config);
+  const listing = async (...args: string[]) => {
+    try { return await run(...args, ...scope); }
+    catch (error) {
+      if (!scope.length || !gitCode(error, 128)) throw error;
+      return run(...args);
+    }
+  };
   const [headBytes, indexBytes] = await Promise.all([
-    head ? run('ls-tree', '-r', '-z', '--full-tree', head) : Promise.resolve(Buffer.alloc(0)),
-    run('ls-files', '--stage', '-z', '--full-name'),
+    head ? listing('ls-tree', '-r', '-z', '--full-tree', head) : Promise.resolve(Buffer.alloc(0)),
+    listing('ls-files', '--stage', '-z', '--full-name'),
   ]);
   const candidates = new Map<string, Candidate>();
   const spellings = new Map<string, string>();
   const included = (candidate: string) => isSourcePathIncluded(candidate, config, prefixes);
-  const add = (raw: string, tracked: boolean, mode?: string, stage?: number, oid?: string, fromHead = false): void => {
+  const add = (raw: string, tracked: boolean, mode?: string, stage?: number, oid?: string, fromHead = false): boolean => {
     const directory = raw.endsWith('/');
     const relative = validatePath(directory ? raw.slice(0, -1) : raw);
-    if (!included(relative)) return;
+    if (!included(relative)) return false;
     const spelling = process.platform === 'win32' ? relative.toLowerCase() : relative;
     if (spellings.has(spelling) && spellings.get(spelling) !== relative) throw new ScanFailure('SOURCE_PATH_CONFLICT', 'Distinct Git paths refer to the same filesystem path.', relative);
     spellings.set(spelling, relative);
@@ -237,6 +367,7 @@ async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectCo
       if (fromHead) item.head = { mode, oid };
       else if (stage === 0) item.index = { mode, oid };
     }
+    return true;
   };
   for (const record of records(headBytes)) {
     const match = /^([0-7]{6}) (?:blob|commit|tree) ([0-9a-f]+)\t([\s\S]+)$/.exec(record);
@@ -247,9 +378,7 @@ async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectCo
   for (const record of records(indexBytes)) {
     const match = /^([0-7]{6}) ([0-9a-f]+) ([0-3])\t([\s\S]+)$/.exec(record);
     if (!match) throw new ScanFailure('SOURCE_GIT_OUTPUT', 'Git returned an invalid index record.');
-    const relative = validatePath(match[4]!);
-    if (included(relative)) indexTokens.push(record);
-    add(relative, true, match[1]!, Number(match[3]), match[2]!);
+    if (add(match[4]!, true, match[1]!, Number(match[3]), match[2]!)) indexTokens.push(record);
   }
   const ordered = [...candidates.values()];
   const parents = new AncestorGuard(root);
@@ -261,7 +390,16 @@ async function gitState(run: GitRun, worktree: WorktreeRecord, config: ProjectCo
   // Walk only ordinary directories and ask native Git to classify ignore rules.
   // Native Git for Windows may traverse junctions while listing untracked files;
   // avoiding that listing keeps junction targets outside the scanner entirely.
-  const discovered = await untrackedEntries(run, root, candidates, config, prefixes, check);
+  let session: ReturnType<typeof openIgnore> | undefined;
+  const classify = (paths: string[]) => (session ??= run.openIgnore()).query(paths);
+  let discovered;
+  try {
+    discovered = await untrackedEntries(classify, root, candidates, config, prefixes, check);
+    await session?.close();
+  } catch (error) {
+    await session?.abort();
+    throw error;
+  }
   for (const candidate of discovered.entries) add(candidate.path + (candidate.directory ? '/' : ''), false);
   const untrackedTokens = [...candidates.values()].filter(candidate => !candidate.tracked).map(candidate => candidate.path).sort(compare);
   const statusTokens: string[] = [];
@@ -348,7 +486,7 @@ function argumentChunks(values: string[]): string[][] {
 // stdin bypasses argv limits; bound its UTF-8 payload independently instead.
 const STDIN_BATCH_BYTES = 64 * 1024;
 // Directory count per ignore query. Every waited child is re-checked right before classification,
-// so a larger batch only trades classification latency for fewer Git processes.
+// so a larger batch trades classification latency for fewer pipe round trips.
 const IGNORE_BATCH_DIRECTORIES = 512;
 function* stdinChunks(values: Iterable<string>): Generator<string[]> {
   let current: string[] = [];
@@ -363,7 +501,7 @@ function* stdinChunks(values: Iterable<string>): Generator<string[]> {
 
 // Untracked discovery never trusts a cached ancestor: a directory that became a link while its
 // children waited in a batch must still be caught before Git classifies or the walk descends.
-async function untrackedEntries(run: GitRun, root: string, tracked: Map<string, Candidate>, config: ProjectConfig, prefixes: string[], check: () => void): Promise<{ entries: { path: string; directory: boolean }[]; directories: string[]; ignoredDirectoryPrefixes: string[] }> {
+async function untrackedEntries(classify: (paths: string[]) => Promise<Set<string>>, root: string, tracked: Map<string, Candidate>, config: ProjectConfig, prefixes: string[], check: () => void): Promise<{ entries: { path: string; directory: boolean }[]; directories: string[]; ignoredDirectoryPrefixes: string[] }> {
   let frontier = [''];
   const directories: string[] = [];
   const entries: { path: string; directory: boolean }[] = [];
@@ -387,9 +525,7 @@ async function untrackedEntries(run: GitRun, root: string, tracked: Map<string, 
         if (!await checkParents(root, relative)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared during classification.', relative, true);
       });
       check();
-      const ignored = new Set<string>();
-      try { for (const record of records(await run.input(['check-ignore', '--no-index', '-z', '--stdin'], Buffer.from(batch.map(child => child.path).join('\0') + '\0')))) ignored.add(validatePath(record)); }
-      catch (error) { if (!gitCode(error, 1)) throw error; }
+      const ignored = await classify(batch.map(child => child.path));
       const nested = await mapBounded(batch.filter(child => child.isDirectory && !ignored.has(child.path)), SCAN_CONCURRENCY, async child => {
         check();
         if (!await checkParents(root, child.path + '/.probe')) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source directory disappeared during discovery.', child.path, true);
@@ -529,18 +665,38 @@ async function ordinaryBytes(file: string, label: string, noFollow = true, resol
     if (metrics) metrics.fileOpenMs += performance.now() - opening;
     let bytes: Buffer;
     try {
+      const checking = metrics ? performance.now() : 0;
       const opened = await handle.stat();
+      if (metrics) metrics.fileStatMs += performance.now() - checking;
       if (!opened.isFile() || !sameIdentity(opened, before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
       const reading = metrics ? performance.now() : 0;
-      bytes = await handle.readFile();
+      // The open handle has just been stat'ed. A bounded read avoids readFile's
+      // second size query. A short read may be legitimate, so fill it before hashing.
+      if (!resolve && opened.size > 0 && opened.size <= 64 * 1024) {
+        bytes = Buffer.allocUnsafe(opened.size);
+        let offset = 0;
+        while (offset < bytes.length) {
+          const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, null);
+          if (!bytesRead) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source shrank while being read.', label, true);
+          offset += bytesRead;
+        }
+      } else bytes = await handle.readFile();
       if (metrics) {
         metrics.fileReadMs += performance.now() - reading;
         metrics.fileReads++;
         metrics.bytesRead += bytes.length;
       }
+      const checkingAfter = metrics ? performance.now() : 0;
       if (!sameIdentity(await handle.stat(), before)) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
-    } finally { await handle.close(); }
+      if (metrics) metrics.fileStatMs += performance.now() - checkingAfter;
+    } finally {
+      const closing = metrics ? performance.now() : 0;
+      await handle.close();
+      if (metrics) metrics.fileCloseMs += performance.now() - closing;
+    }
+    const finalStat = metrics ? performance.now() : 0;
     const after = noFollow ? await lstat(file) : await stat(file);
+    if (metrics) metrics.fileStatMs += performance.now() - finalStat;
     const actualAfter = resolve ? await realpath(file) : file;
     if (!sameIdentity(before, after) || (resolve && !samePath(actualBefore, actualAfter))) throw new ScanFailure('SOURCE_SCAN_RACE', 'A source changed while it was being captured.', label, true);
     return { bytes, token: resolve ? actualBefore + '\0' + identity(before) : '' };
@@ -555,7 +711,9 @@ async function sourceEntry(root: string, candidate: Candidate, parents: ParentCh
   const presentParents = await parents(candidate.path);
   const file = path.join(root, ...candidate.path.split('/'));
   let entry;
+  const initialStat = metrics ? performance.now() : 0;
   try { entry = presentParents ? await lstat(file) : null; } catch (error) { if (!absent(error)) throw error; entry = null; }
+  if (metrics) metrics.fileStatMs += performance.now() - initialStat;
   if (!entry) {
     if (!candidate.tracked) throw new ScanFailure('SOURCE_SCAN_RACE', 'An untracked source disappeared during scanning.', candidate.path, true);
     return { path: candidate.path, entryKind: 'deleted', contentHash: null };
@@ -581,12 +739,15 @@ async function captureEntries(root: string, candidates: Candidate[], phase: 'sca
   const started = performance.now();
   const parents = new AncestorGuard(root);
   let completed = 0;
-  const entries = await mapBounded(candidates, SCAN_CONCURRENCY, async candidate => {
+  // Large Windows scans can fill the existing shared FIFO when the host has enough I/O threads.
+  const concurrency = process.platform === 'win32' && candidates.length >= 1000 && Number(process.env.UV_THREADPOOL_SIZE) >= 8
+    ? 16 : SCAN_CONCURRENCY;
+  const entries = await mapBounded(candidates, concurrency, async candidate => {
     check();
     const entry = await sourceEntry(root, candidate, parents.check, metrics);
     if (++completed % 64 === 0) reportProgress({ phase, completed: completedBefore + completed, total });
     return entry;
-  });
+  }, metrics);
   await parents.verify();
   if (metrics) metrics[phase === 'scanning-source' ? 'firstPassMs' : 'secondPassMs'] += performance.now() - started;
   return entries;
@@ -705,10 +866,12 @@ async function directoryState(root: string, config: ProjectConfig, prefixes: str
 }
 
 async function ignoreRules(run: GitRun, root: string, state: GitState): Promise<CapturedRules> {
-  const ignoreCaseValue = line(await run('config', '--bool', '--default', 'false', '--get', 'core.ignorecase'));
-  if (ignoreCaseValue !== 'true' && ignoreCaseValue !== 'false') throw new ScanFailure('SOURCE_IGNORE_UNAVAILABLE', 'The effective Git ignore-case setting could not be read.');
   const defaultGlobal = process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, 'git', 'ignore') : '~/.config/git/ignore';
-  const globalValue = line(await run('config', '--path', '--default', defaultGlobal, '--get', 'core.excludesfile'));
+  const [ignoreCaseValue, globalValue] = await Promise.all([
+    run('config', '--bool', '--default', 'false', '--get', 'core.ignorecase').then(line),
+    run('config', '--path', '--default', defaultGlobal, '--get', 'core.excludesfile').then(line),
+  ]);
+  if (ignoreCaseValue !== 'true' && ignoreCaseValue !== 'false') throw new ScanFailure('SOURCE_IGNORE_UNAVAILABLE', 'The effective Git ignore-case setting could not be read.');
   const sources: IgnoreSource[] = [];
   const files: IgnoreRuleFile[] = [];
   const privateTokens: string[] = [];
@@ -779,7 +942,7 @@ async function currentConfig(root: string, config: ProjectConfig): Promise<strin
 }
 
 export class ScanInterrupted extends Error {}
-interface ScanControl { check: () => void; onRace: () => never; metrics?: ScanMetrics; beforeVerify?: () => Promise<void> }
+interface ScanControl { check: () => void; onRace: () => never; metrics?: ScanMetrics; beforeVerify?: () => Promise<void>; discovered?: () => void }
 
 /** Capture a reproducible source scope, without interpreting file contents. */
 export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig, skillsRoot: string, control?: ScanControl): Promise<SourceScan> {
@@ -805,6 +968,7 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
         Object.assign(result.policy.content, { scannerVersion: 'directory-scanner/1', candidateSet: 'filesystem', gitIgnoreMode: 'directory-files' });
         result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
         if (metrics) metrics.enumerationMs += performance.now() - enumerating;
+        control?.discovered?.();
         const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check, metrics);
         await control?.beforeVerify?.();
         check();
@@ -821,7 +985,7 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
         result.diagnostics = [];
         return result;
       }
-      const run = gitRunner(root);
+      const run = gitRunner(root, metrics);
       const before = await gitState(run, worktree, config, prefixes, check);
       result.sourceVersion.head = before.head;
       result.ignoredDirectoryPrefixes = before.ignoredDirectoryPrefixes;
@@ -831,6 +995,7 @@ export async function scanSource(worktree: WorktreeRecord, config: ProjectConfig
       result.policy = policy(config, prefixes, rules.rules);
       result.sourceScanRevision = digest('source-scan-policy', result.policy.content);
       if (metrics) metrics.enumerationMs += performance.now() - enumerating;
+      control?.discovered?.();
       const entries = await captureEntries(root, before.candidates, 'scanning-source', 0, before.candidates.length * 2, check, metrics);
       await control?.beforeVerify?.();
       check();

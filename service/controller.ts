@@ -147,6 +147,9 @@ export async function ensureService(dataRoot: string, port = 0, signal?: AbortSi
     try {
       cancelled(signal)
       const child = spawn(process.execPath, [path.join(PACKAGE_ROOT, 'build/service/main.js'), '--data-dir', dataRoot, '--port', String(port)], {
+        // libuv reads this at startup. Only tune a new Windows daemon with no caller override.
+        env: process.platform === 'win32' && process.env.UV_THREADPOOL_SIZE === undefined
+          ? { ...process.env, UV_THREADPOOL_SIZE: '8' } : process.env,
         detached: true, windowsHide: true, stdio: ['ignore', 'ignore', log.fd],
       })
       child.once('exit', code => { exited = code ?? 1 })

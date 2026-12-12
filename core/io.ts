@@ -15,7 +15,7 @@ const waiting: Array<() => void> = []
  * reported failure is the one a serial run would have reached first: after a failure only
  * lower indexes start.
  */
-export async function mapBounded<T, R>(items: readonly T[], concurrency: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
+export async function mapBounded<T, R>(items: readonly T[], concurrency: number, worker: (item: T, index: number) => Promise<R>, metrics?: { ioWaitMs: number }): Promise<R[]> {
   const results: R[] = new Array<R>(items.length)
   const first: { failure: { index: number; error: unknown } | null } = { failure: null }
   let next = 0
@@ -24,7 +24,11 @@ export async function mapBounded<T, R>(items: readonly T[], concurrency: number,
       const index = next++
       if (index >= items.length || (first.failure && index > first.failure.index)) return
       if (available) available--
-      else await new Promise<void>(resolve => waiting.push(resolve))
+      else {
+        const start = performance.now()
+        await new Promise<void>(resolve => waiting.push(resolve))
+        if (metrics) metrics.ioWaitMs += performance.now() - start
+      }
       try {
         if (!first.failure || index < first.failure.index) results[index] = await worker(items[index]!, index)
       }

@@ -1,6 +1,7 @@
 # HarnessL3 项目基准
 
-- 基准版本为 **0.66**，建立日期 2026-11-04，更新日期 2026-12-12。
+- 基准版本为 **0.67**，建立日期 2026-11-04，更新日期 2026-12-12。
+- v0.67 减少每遍 Git 进程启动和 Windows 冷扫描中的重复读取。首次枚举结束即检查失效通知。大工作区在共享并发上限内调度文件读取。完整双遍核验、模型和全局版本条件不变。涉及 D07/D08/D14、FR09/12/14、TC07/08/17/23，见[同步规格](spec/observation-sync.md)和[实测记录](implementation/SYNC_PERFORMANCE_SPEC.md)。
 - v0.66 缩短同步声明对同工作区其它提交的阻塞。第一遍完整读取移到提交队列外，第二遍重新枚举、读取、模型校验和版本检查在队列内完成。同工作区只保留一份在途声明采集。按阶段和队列占用实测，保持全局来源绑定。涉及 D07/D08/D14、FR09/12/14、TC07/08/17，见[同步规格](spec/observation-sync.md)和[实测记录](implementation/SYNC_PERFORMANCE_SPEC.md)。
 - v0.65 优化大工作区同步。深层匹配要遍历祖先目录，失效声明提前返回可重放的失败回执，状态查询共用三次采集预算，verified 任务复用准备阶段的完整采集。成功核验仍检查两遍原字节和全局版本。涉及 D07/D08/D14、FR09/12/14、TC07/08/17/22，见[同步规格](spec/observation-sync.md)和[实测记录](implementation/SYNC_PERFORMANCE_SPEC.md)。
 - v0.64（用户授权同步性能与增量核验联合规格）：来源采集改为有界并发、候选超过阈值时整工作区一次状态查询、祖先目录每遍只读一次并在遍结束后重新读取；`sync verify` 在提交队列内只做一次完整采集；pending 只增加与上一份完整 manifest 相比字节或条目类型变化的路径，覆盖缺口由 `unattested` 表达并要求新声明，策略变化时移出范围的路径离开 pending，范围外仍存在的未引用路径不再保留；`source.includePatterns` 可选配置把扫描范围限定为建模范围。两遍原字节核验、前后 Git 状态检查、严格 CAS、manifest 与策略的既有编码和旧历史不变。D07/D08/D09/D14、FR09/12/14、TC07/08/17/22，见[同步规格](spec/observation-sync.md)、[联合规格](implementation/SYNC_PERFORMANCE_SPEC.md)及[实施状态](implementation/STATUS.md)。

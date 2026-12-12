@@ -26,7 +26,7 @@ const root = await mkdtemp(path.join(tmpdir(), 'harnessl3-sync-perf-'))
 const seed = path.join(root, 'seed')
 const managers = []
 const log = data => console.log(JSON.stringify(data))
-log({ node: process.version, platform: process.platform, files, workspaces, rounds, tracked: !!values.tracked, build: PACKAGE_BUILD })
+log({ node: process.version, platform: process.platform, threadPool: process.env.UV_THREADPOOL_SIZE ?? null, files, workspaces, rounds, tracked: !!values.tracked, build: PACKAGE_BUILD })
 
 async function create(index) {
   const work = path.join(root, 'work-' + index), data = path.join(root, 'data-' + index)
@@ -89,8 +89,9 @@ async function create(index) {
     }
     version = state
     const after = manager.metrics()
-    const timings = Object.fromEntries(Object.keys(after).filter(key => key.endsWith('Ms') || key === 'fileReads' || key === 'bytesRead').map(key => [key, Math.round(after[key] - before[key])]))
-    log({ index, phase, ms, serialMs: Math.round(heldMs - previous), probeMs, captures: after.completeCaptures - before.completeCaptures,
+    const timings = Object.fromEntries(Object.keys(after).filter(key => (key.endsWith('Ms') && key !== 'gitCommandMs') || ['fileReads', 'bytesRead', 'gitProcesses', 'gitOutputBytes', 'coldDiscoveryRetries', 'interruptedCaptures'].includes(key)).map(key => [key, Math.round(after[key] - before[key])]))
+    const gitCommandMs = Object.fromEntries(Object.entries(after.gitCommandMs).map(([name, value]) => [name, Math.round(value - (before.gitCommandMs[name] ?? 0))]))
+    log({ index, phase, ms, gitCommandMs, serialMs: Math.round(heldMs - previous), probeMs, captures: after.completeCaptures - before.completeCaptures,
       ...timings, tree: state.sourceVersion.treeHash, peakMiB: Math.round(process.resourceUsage().maxRSS / 1024) })
   }
 }

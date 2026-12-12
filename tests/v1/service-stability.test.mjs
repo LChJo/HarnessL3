@@ -4,10 +4,29 @@ import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, realpath, readFile, writeFile, unlink } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { fixture } from './helpers.mjs'
 import { digest } from '../../build/core/json.js'
 import { ensureService, executeRpc } from '../../build/service/controller.js'
 import { setTimeout as delay } from 'node:timers/promises'
+
+test('TC23 automatic Windows service startup defaults the I/O pool and keeps caller overrides', { skip: process.platform !== 'win32' }, async t => {
+  const f = await fixture(t)
+  const probe = path.join(f.directory, 'observe-pool.mjs')
+  const report = path.join(f.directory, 'pool.txt')
+  await writeFile(probe, `import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+if (path.basename(process.argv[1]) === 'main.js') writeFileSync(process.env.POOL_REPORT, process.env.UV_THREADPOOL_SIZE ?? 'unset')
+`)
+  for (const pool of [undefined, '3']) {
+    const env = { NODE_OPTIONS: '--import=' + pathToFileURL(probe).href, POOL_REPORT: report, UV_THREADPOOL_SIZE: pool }
+    const result = await f.cli(['project', 'list'], { env })
+    assert.equal(result.code, 0, result.stdout + result.stderr)
+    assert.equal(await readFile(report, 'utf8'), pool ?? '8')
+    assert.equal((await f.cli(['serve', 'stop'])).code, 0)
+    await unlink(report)
+  }
+})
 
 test('TC23 startup callers wait for the existing owner without spawning another service', async t => {
   const f = await fixture(t)

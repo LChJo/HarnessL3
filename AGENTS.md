@@ -4,7 +4,7 @@
 
 ## 首先读取
 
-1. [项目基准](docs/PROJECT_BASELINE.md)：唯一当前目标/决策/验收入口，当前v0.66。
+1. [项目基准](docs/PROJECT_BASELINE.md)：唯一当前目标/决策/验收入口，当前v0.67。
 2. [工作规格](docs/spec/README.md)：正式CLI v1.0契约、验收与实施顺序；产品编码前必须读相关子规格。
 3. [README](README.md)：项目导航；需要设计/历史时读[冻结原型](docs/prototype/README.md)。
 
@@ -82,6 +82,12 @@
 - skills/是可编辑被管理内容；阅读方法不等于执行流程。脚本、tracker、提交、会话与并行agent行为仍服从用户授权和实际能力。保留MIT与来源，不回写E:/Ai/skills参考库。
 - 目录迁移/去重同步Markdown/related/附件和当前调用示例；历史不迁原ID/字节。显式grill-me/grillme请求可选discovery/grill-me，普通访谈为discovery/grilling；两者正文自包含且按独立问题分轮，grill-with-docs保留术语/决策记录职责。
 - 产品任务/内容快照按自身worktree数据保存，不写Codux共享notes。终端summary是开发里程碑，不是产品任务数据库。
+
+## 与 Joi-pi 同步更新
+
+- 本仓库是 HarnessL3 的唯一源码。涉及双仓库同步或本机三处更新时，读取 Joi-pi 仓库的 `.agents/skills/joi-harness-update/SKILL.md`。独立构建无需 Joi-pi。
+- 获得提交授权后先测试并提交本仓库，Joi-pi 只从干净提交生成并核验归档，再将归档、清单和相关改动一起提交。普通编译使用已入库归档。
+- 本机三处更新使用同一归档。按 [INSTALL.md](INSTALL.md) 更新独立 CLI 和 Codex、Claude Code 的运行时 skill，再安装含同一引擎的已验 Joi 包。分别核对技能文件、两个服务的源码提交及运行时指纹。保留各自数据根和历史。单纯同步不授权全局安装，提交不授权推送。
 
 ## 长期维护与留痕
 
